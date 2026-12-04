@@ -10,12 +10,14 @@ record array and the fields, and builds the interface around them.
 
 ![The viewer on the bundled dataset](screenshot.png)
 
-*Above, on `econ_departments.json`: records sorted by country and then by score
-descending; one [saved filter set](#combining-sets-of-filters-with-or) OR-ed with
-the panels, showing that it matches 230 records of which 209 depend on it; filter
-values ordered [commonest first](#filtering) (numeric fields by value); and
-`repec_id` values resolved into
-[EDIRC links](#identifiers) with long URLs collapsed to what following them does.*
+*Above, on `econ_departments.json`: records sorted by number of authors descending
+and then by rank; one [saved filter set](#combining-sets-of-filters-with-or) OR-ed
+with the panels, showing that it matches 230 records of which 209 depend on it; filter
+values ordered [commonest first](#filtering) (numeric fields by value); cards
+[colored by `country`](#card-colors), the twelve commonest countries each with a pale
+color of its own; `category` printed as a [color-coded badge](#badges); and `repec_id`
+values resolved into [EDIRC links](#identifiers) with long URLs collapsed to what
+following them does.*
 
 ---
 
