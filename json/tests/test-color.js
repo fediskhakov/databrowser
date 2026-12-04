@@ -73,6 +73,77 @@ const ok=(c,m)=>{ if(c) pass++; else { fail++; console.log("  FAIL "+m); } };
   await sleep(200);
   ok(!(await ev(`location.search`)).includes("badges"), "back on, it writes nothing");
 
+  console.log("\n== changing a badge by hand ==");
+  /* a real click with the modifier held, on the first card's badge for a field */
+  const cyc = async (k,mod,card=0) => { await ev(`(()=>{ const c=document.querySelectorAll('#cards .card')[${card}];
+      const chip=[...c.querySelectorAll('.chip[data-bfield]')].find(x=>x.dataset.bfield===${JSON.stringify(k)});
+      chip.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,...${JSON.stringify(mod||{})}})); })()`); await sleep(250); };
+  const valOf = (name,k) => ev(`state.records.find(r=>r.name===${JSON.stringify(name)})[${JSON.stringify(k)}]`);
+  await cyc("city",{});
+  ok(await valOf("Ann","city")==="Oslo" && await ev(`state.edits`)===0, "a plain click changes nothing");
+  ok(await ev(`[...document.querySelectorAll('#cards .kv .chip')].filter(c=>!c.dataset.bfield).length>0 &&
+               [...document.querySelectorAll('#cards .chip[data-bfield]')].every(c=>c.dataset.bfield!=="tags")`),
+     "only scalar badges take the click — a nested field's chips do not");
+  await cyc("city",{metaKey:true});
+  ok(await valOf("Ann","city")==="Bergen", "Cmd-click moves the record on to the field's next value");
+  ok(same((await row("city")).chips, ["Bergen"]), "and the card shows it");
+  ok(await ev(`document.querySelector('#noteBtn').classList.contains('dirty')`), "the file is now unsaved, as after a note");
+  ok((await ev(`document.querySelector('#noteBtn').title`)).includes("1 changed value"), "and the button says what it would write");
+  await ev(`document.querySelector('.ffield[data-field="city"]').open=true`); await sleep(200);
+  ok(same(await evj(`[...document.querySelectorAll('.ffield[data-field="city"] .vrow')].map(r=>[r.querySelector('.vtxt').textContent,+r.querySelector('.vc').textContent])`),
+          [["Bergen",5],["Oslo",4],["Paris",2]]), "the filter counts follow the data");
+  await cyc("city",{ctrlKey:true}); 
+  ok(await valOf("Ann","city")==="Paris", "Ctrl-click does the same");
+  await cyc("city",{metaKey:true});
+  ok(await valOf("Ann","city")==="Oslo", "and past the last value it comes round to the first");
+  await cyc("tenured",{metaKey:true});
+  ok(await valOf("Ann","tenured")===false, "a boolean stays a boolean, not the word");
+  await cyc("tenured",{metaKey:true});
+  ok(await valOf("Ann","tenured")===true && await ev(`state.edits`)===5, "every change is counted");
+
+  console.log("  -- not into a value the filter disallows --");
+  const tickCity = async v => { await ev(`[...document.querySelectorAll('.ffield[data-field="city"] .vals input')].find(c=>c.dataset.val===${JSON.stringify(v)}).click()`); await sleep(250); };
+  await tickCity("Oslo"); await tickCity("Paris");
+  ok((await cards()).length===7 && (await cards())[0][0]==="Ann", "city filtered to Oslo or Paris");
+  await cyc("city",{metaKey:true});
+  ok(await valOf("Ann","city")==="Paris", "the cycle passes over Bergen, which the filter would hide");
+  ok((await cards()).some(c=>c[0]==="Ann"), "so the card that was clicked is still there");
+  await cyc("city",{metaKey:true});
+  ok(await valOf("Ann","city")==="Oslo", "and round again within the allowed values");
+  await tickCity("Paris");
+  await cyc("city",{metaKey:true});
+  ok(await valOf("Ann","city")==="Oslo", "with one value allowed there is nowhere to go");
+  const before = await ev(`state.edits`);
+  await cyc("status",{metaKey:true});
+  ok(await valOf("Ann","status")==="active" && await ev(`state.edits`)===before+1, "another field is free to move under that filter");
+  await cyc("status",{metaKey:true});
+  await tickCity("Oslo");
+  ok((await cards()).length===12, "filter cleared");
+  await ev(`(()=>{ const g=document.querySelector('#globalSearch'); g.value="retired"; g.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+  await sleep(700);
+  await cyc("status",{metaKey:true});
+  ok(await valOf("Ann","status")==="retired", "the search box counts as a filter too");
+  await ev(`(()=>{ const g=document.querySelector('#globalSearch'); g.value=""; g.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+  await sleep(700);
+
+  console.log("  -- and the save writes it --");
+  await cyc("status",{metaKey:true});
+  ok(await valOf("Ann","status")==="active", "one last change, to be saved");
+  const dl = fs.mkdtempSync(require("path").join(require("os").tmpdir(),"json-browser-dl-"));
+  await send("Page.setDownloadBehavior",{behavior:"allow",downloadPath:dl});
+  await send("Runtime.evaluate",{expression:`document.querySelector('#noteBtn').click()`,userGesture:true});
+  for(let i=0;i<30&&!fs.readdirSync(dl).filter(f=>f.endsWith(".json")).length;i++) await sleep(100);
+  const saved = JSON.parse(fs.readFileSync(dl+"/color-test.json","utf8"));
+  ok(saved.people[0].status==="active" && saved.people[0].city==="Oslo" && saved.people[0].tenured===true,
+     "the downloaded file carries the values as they now stand");
+  ok(await ev(`!document.querySelector('#noteBtn').classList.contains('dirty')`) && await ev(`state.edits`)===0,
+     "and the file is saved again");
+  ok(/changed value/.test(await ev(`document.querySelector('#copyStatus').textContent`)), "the status line counts the changes");
+  /* put the record back as the fixture has it, for the sections below */
+  await cyc("status",{metaKey:true});
+  ok(await valOf("Ann","status")==="retired", "back to the fixture's value");
+  await ev(`(()=>{ state.edits=0; renderNoteBtn(); })()`);
+
   console.log("\n== colouring by a field ==");
   ok((await cards()).every(c=>c[1]===null), "no card is coloured until a field is picked");
   ok(await ev(`document.querySelector('#colorVals').children.length`)===0, "and the panel lists nothing");

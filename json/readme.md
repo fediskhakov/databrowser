@@ -30,7 +30,8 @@ cd json
 
 `serve-json.sh` symlinks the viewer and your JSON (from anywhere on disk) into a
 temp directory, serves it on `127.0.0.1`, opens the browser at the right `?file=`
-URL, and tears it down on Ctrl-C. Extra arguments become query parameters, so you
+URL, and tears it down on Ctrl-C. If the port is already in use it says so and
+offers the next one up. Extra arguments become query parameters, so you
 can launch straight into a preset view — see [Shareable URLs](#shareable-urls).
 
 To serve it yourself, run any static server from the directory holding
@@ -65,8 +66,9 @@ with **Main record array** in the metadata panel.
 
 A field is **scalar** if its value is never an object or array *in any record*.
 Scalar fields get filters, sorting and key/value rows. A field that is sometimes an
-object or array is **nested**: it appears on the card as a collapsible expander, and
-is [filtered on the values inside it](#nested-fields), but is not a sort key.
+object or array is **nested**: it appears on the card as a collapsible expander (or,
+for a short list of one-word tags, as a row of [badges](#badges)), and is
+[filtered on the values inside it](#nested-fields), but is not a sort key.
 
 ---
 
@@ -298,9 +300,10 @@ card's fixed label column would strand most of the width, so the scalar fields r
 width, judged by the width of the record itself rather than of the window. Each
 column is a card's own list of rows: the field names look exactly as they do on a
 card (same lettering, same fixed label width, same hairline between rows), so the
-values start together down a column. Fields fill row by row in field order. [Badge rows](#badges) sit in the same
-columns; nested fields are the same expanders a card has; long text is printed in
-place below, since a full-width row has the room to read it.
+values start together down a column. Fields fill row by row in field order.
+[Badge rows](#badges) sit in the same columns; nested fields are the same expanders a
+card has; [long text](#long-text) is printed in place below, since a full-width row
+has the room to read it.
 
 ### Card colors
 
@@ -362,21 +365,51 @@ badges** = `off` returns all of them to plain text and expanders (`badges=0` in 
 link). Detection is a display rule only: filtering, sorting and the copies are
 unchanged.
 
+#### Changing a badge by hand
+
+**Cmd-click** a scalar badge (**Ctrl-click** on Windows and Linux) and that record
+moves on to the field's next value; click again for the one after, and past the last
+it comes round to the first. Reclassifying records — a status, a category, a yes/no —
+is then one click each.
+
+- **The cycle** is the field's own set of values in the file as loaded, in the order
+  its filter panel lists them. It is the same on every card and does not shift as
+  values are moved about. No new value can be typed in, and a record cannot be
+  cycled to *missing*; a record with no value shows no badge to click.
+- **Values the current filter disallows are passed over.** If the new value would
+  take the record off the screen — because of the panels, a saved OR set or the
+  search box — the cycle skips it, so the card you clicked never disappears under
+  the pointer. With `city` filtered to Oslo and Paris, a click alternates between
+  those two; with one value allowed, nothing happens. If the page is sorted by that
+  field, the card may move to its new place.
+- **The record itself is changed**, keeping the value's type (a boolean stays a
+  boolean). Counts, facets, and [card colors](#card-colors) follow at once.
+- **It makes the file unsaved, exactly as a note does**: the green button turns into
+  the download arrow, [Ctrl/Cmd+S](#the-two-ways-out) or that button writes the JSON
+  out with the changed values in it, and leaving, loading another file or changing
+  the record array first raises the same warning. Nothing is kept across a reload.
+- Only scalar badge fields can be changed this way: the chips of a nested field (a
+  list of tags) and the title or subtitle are not editable. There is no undo other
+  than cycling on round.
+
 ---
 
 ## Metadata & dataset info panel
 
 Above the records, holding everything about *what* is loaded: the **loaders**, the
-**main record array**, the record and field counts, the identifier schemes and image
-columns detected, and every non-record top-level key of the file. A key whose value
+**main record array**, the record and field counts (how many fields are one-to-one
+and how many nested — all of them filterable), the field switches, the identifier
+schemes, image columns and [badge fields](#badges) detected, and every non-record
+top-level key of the file. A key whose value
 is an object has its entries listed at the same level rather than spending a whole
 indentation layer on the wrapper (only that layer — anything deeper still nests).
 
 ### Switching fields on and off
 
-Every field in the inventory has a checkbox. Unchecking one removes it from the
-records **and** from the filter list, and stops its facets being computed. The
-**all** / **none** buttons switch a whole group.
+Every field in the inventory has a checkbox, in two groups: **one-to-one fields**
+(scalar) and **nested fields**. Unchecking one removes it from the records **and**
+from the filter list, and stops its facets being computed. The **all** / **none**
+buttons switch a whole group.
 
 If that field carried a filter, the filter is **suspended** rather than dropped:
 matching widens as though it were cleared, the record count updates immediately, and
@@ -397,13 +430,19 @@ See [choosing what the short copy prints](#choosing-what-the-short-copy-prints).
 
 ## How records render
 
-- **Cards** show the title, optional subtitle, then one `key: value` row per
-  non-empty scalar field. **Empty fields are hidden.**
+- **Cards** show the title, optional subtitle, then one label/value row per
+  non-empty scalar field. **Empty fields are hidden.** The card's background can
+  follow the value of a field — see [Card colors](#card-colors). The same content
+  laid out for a wide row is the [full-width view](#display-options).
+- **Badges.** A field with a small set of one-word values prints them as
+  [badges](#badges), and a scalar one can be
+  [changed with a Cmd/Ctrl-click](#changing-a-badge-by-hand).
 - **Nested fields** appear as collapsible `field (n)` expanders, rendered lazily:
   an array of objects renders each item compactly (a `title`/`name` gets any of
   `journal, venue, source, year, date` appended); an array of scalars renders as
   chips; an object renders as nested rows. **Double-click** an expander to open that
-  field on *every* card at once, and again to close them all.
+  field on *every* card at once, and again to close them all. A nested
+  [badge field](#badges) skips the expander and shows its chips in a row.
 - **Values** are formatted by type: booleans get a true/false pill, `null`/empty
   shows as an em dash, and URLs and recognized identifiers become links.
 
@@ -512,7 +551,9 @@ clears the selection.
 **What is copied** is what the cards show: the same fields, in the same order,
 honoring [switched-off fields](#switching-fields-on-and-off), the chosen title and
 subtitle, and the picture column. Empty fields are left out, as on screen. Any
-[note](#notes) on a record goes with it, last.
+[note](#notes) on a record goes with it, last. Two things about the look of a card do
+not travel: its [color](#card-colors), and [badges](#badges) on scalar values, which
+print as plain values — a nested badge field is printed as the nested field it is.
 
 **The records come out in the order the page is sorted** — one rule, whether or not
 a record is on screen at the moment you press the button. Change the sort and the
@@ -611,10 +652,11 @@ while they are up**. The icon says what a click will do:
 |---|---|---|
 | outlined green, **✎** pencil and sheet | the boxes are hidden | shows them |
 | filled green, **✎** | the boxes are up, nothing unsaved | hides them again |
-| filled green, **↓** arrow | notes edited since the last save | [downloads the JSON](#the-two-ways-out) with the notes written in |
+| filled green, **↓** arrow | notes edited — or [badge values changed](#changing-a-badge-by-hand) — since the last save | [downloads the JSON](#the-two-ways-out) with them written in |
 
-The arrow means there is something to save, so an unsaved note is visible from the
-header and the way to deal with it is the same button. Once the file is written the
+The arrow means there is something to save, so an unsaved note — or a value changed
+by hand — is visible from the header and the way to deal with it is the same button.
+Its tooltip says how many notes and changed values the download would write. Once the file is written the
 arrow goes back to being the toggle, and stays that way until the next edit. The
 darker green is only ever a hover, in every state, so it is never mistaken for one.
 
@@ -687,17 +729,21 @@ name** (`econ_departments.json`) — what comes down is what went up, ready to b
 back where it came from; the browser adds its own `(1)` if the original is still in
 the download folder. It is the file you loaded and nothing else: every
 wrapper key, every sibling array, and every record whether or not the filters show
-it. The only difference is the notes — written into the records of the array on
-screen, and **only where a note was actually written**. A record with no note has no
-`notes` field added; a note cleared on an [adopted column](#a-file-that-already-keeps-notes)
-takes the field away again. Downloading is what marks the notes saved.
+it. The only differences are what you changed. The notes are written into the
+records of the array on screen, and **only where a note was actually written**: a
+record with no note has no `notes` field added; a note cleared on an
+[adopted column](#a-file-that-already-keeps-notes) takes the field away again. Any
+[badge value changed by hand](#changing-a-badge-by-hand) is in its record as it now
+stands. The file is re-serialized with two-space indentation, so its whitespace may
+differ from the original's. Downloading is what marks the notes and changes saved.
 
 **Ctrl+S / Cmd+S does the same.** The browser's own *Save* would write out the viewer
 page, which holds none of the data; the key is taken instead and downloads the JSON
 file, notes and all, exactly as the green arrow does — from anywhere on the page, a
 note box included, and whether or not anything is unsaved (with no notes it is simply
-the file as loaded). The notes are the only thing the viewer changes in the data;
-filters, sorting and display settings live in the URL, not in the file. The browser's
+the file as loaded). Notes and hand-changed badge values are the only things the
+viewer changes in the data; filters, sorting and display settings live in the URL,
+not in the file. The browser's
 *File → Save Page As* menu item cannot be intercepted by a page and still saves the
 HTML.
 
@@ -708,14 +754,16 @@ the data cannot be adopted, the added one is labelled `notes (added)`, so the tw
 never merge.
 
 Notes are **not** written to the URL, and they do not survive a reload — they are the
-reader's own marks on a view, not data. Consequently:
+reader's own marks on a view, not data. The same goes for badge values changed by
+hand. Consequently:
 
-- Leaving the page with unsaved notes raises the browser's own "leave site?" prompt.
+- Leaving the page with unsaved notes or changes raises the browser's own "leave site?" prompt.
   That dialog belongs to the browser: a page cannot put *download* and *discard*
   buttons in it, so all it can do is give you the chance to stay.
 - The actions this page performs itself **can** offer the choice, and do. Loading
   another file, dropping one on the window, or changing the main record array asks
-  first, and offers to download the JSON, discard the notes, or cancel.
+  first — saying how many notes and changed values are at stake — and offers to
+  download the JSON, discard the changes, or cancel.
 
 ---
 
@@ -723,6 +771,9 @@ reader's own marks on a view, not data. Consequently:
 
 Every filter, sort and display change is written back into the address bar via
 `history.replaceState`. **Copy the URL at any moment and it reproduces the view.**
+What it does not carry is deliberate: the selection, notes and hand-changed values
+(they belong to the records, not the view), and the panel's fold and width (they
+belong to your screen).
 
 | Parameter | Meaning |
 |-----------|---------|
@@ -771,7 +822,8 @@ authors whose `phd_year` is missing.
 One HTML file; no external scripts, fonts or stylesheets. All processing is
 client-side — the only requests are the JSON you choose and, if the dataset has an
 image column, the thumbnails. Files opened via the picker or drag-and-drop never
-leave the browser. Copy the file anywhere and it works offline. Copying records to
+leave the browser. The only thing kept between visits is the panel width, in the
+browser's local storage. Copy the file anywhere and it works offline. Copying records to
 the clipboard is likewise local: the two buttons build both flavors in the page and
 hand them to the browser.
 
@@ -804,8 +856,12 @@ hand them to the browser.
 - A copied selection is a snapshot of the display, not of the data: it holds what
   the cards show, not the fields you switched off, and no JSON structure. The short
   copy narrows that further, to the fields ticked for it.
-- [Notes](#notes) live in the page, not in the file or the link. Download the JSON
-  before you close the tab; nothing else will keep them.
+- [Notes](#notes) and [badge values changed by hand](#changing-a-badge-by-hand) live
+  in the page, not in the file or the link. Download the JSON (the green arrow, or
+  Ctrl/Cmd+S) before you close the tab; nothing else will keep them.
+- Badge detection is a heuristic like the others, with fixed thresholds; **Value
+  badges** = `off` is its escape hatch. The card-color palette is fixed at twelve
+  colors, and a link names them by position.
 
 ## Files
 
@@ -825,6 +881,8 @@ Fixtures, each exercising one rule and its near-misses:
 field name, an empty field name, mixed arrays),
 `copy-test.json` (everything the two copy buttons have to render: subtitle,
 identifier, collapsed URL, thumbnail, long text, empty field, nested arrays),
+`notes-test.json` (a file that arrives with a `notes` column of its own, to be
+adopted),
 `many-test.json` (1100 distinct values in one field — one more than a filter panel
 draws, so **all** has something to reach past),
 `nested-test.json` (filtering on nested fields: arrays of scalars and of objects, an

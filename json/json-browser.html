@@ -563,7 +563,7 @@ Each saved set shows how many records it matches, and after × how many would di
     <div class="gmsg" id="guardMsg"></div>
     <div class="gacts">
       <button class="primary" id="guardSave">Download the JSON first</button>
-      <button id="guardDiscard">Discard the notes</button>
+      <button id="guardDiscard">Discard the changes</button>
       <button id="guardCancel">Cancel</button>
     </div>
   </div>
@@ -650,6 +650,8 @@ const state = {
      the place to carry it. They live only until the page is closed, so notesDirty
      drives both the button's icon and the warning on the way out. */
   notes:new Map(), notesOn:false, notesDirty:false,
+  edits:0,               // badge values changed by hand since the last save — unsaved, like a note
+  cycleCache:null,       // field -> its values as the data spells them, in cycling order
   /* set when the file arrived with a notes column of its own: the boxes then edit
      THAT field rather than adding a second one beside it */
   notesAdopted:false,
@@ -924,7 +926,7 @@ function analyze(){
   detectImageFields();
   measureFields();
   detectBadgeFields();
-  state.colorCache=null;
+  state.colorCache=null; state.cycleCache=null;
 }
 
 /* ---------- badge fields ----------
@@ -953,6 +955,53 @@ function detectBadgeFields(){
   }
 }
 const isBadge = k => state.badges && state.badgeFields.has(k);
+
+/* ---------- changing a badge by hand ----------
+   Cmd-click (Ctrl-click elsewhere) on a scalar badge moves that record on to the
+   field's next value. The values, and their order, are the field's own over the
+   whole dataset as it was loaded — the list its filter panel opens with — so the
+   cycle is the same on every card and does not shift as values are moved about.
+   A value that would take the record off the screen is passed over: one the current
+   filters, saved sets or search would not let through. The click then never makes
+   the card it landed on disappear.
+   The record itself is changed, in place: it is the data, and the download writes
+   it out. That makes the file unsaved exactly as a note does. */
+const CYCLE_TIP=(/Mac|iP(hone|ad|od)/.test(navigator.platform)?"Cmd":"Ctrl")+"-click to change";
+function cycleValues(k){
+  const c=state.cycleCache||(state.cycleCache=bare());
+  if(c[k]) return c[k];
+  const typed=new Map();                       // as the data spells it: true is not "true"
+  for(const r of state.records){ const v=val(r,k); if(!isMissing(v)&&!typed.has(valKey(v))) typed.set(valKey(v),v); }
+  return c[k]=sortVals([...state.values[k].entries()],k).map(([kk])=>typed.get(kk)).filter(v=>v!==undefined);
+}
+/* would this record be on screen? — the rule apply() filters by, for one record */
+function recordShown(r){
+  if(state.search && !searchOK(r)) return false;
+  const live=liveTerms(), cs=state.clauses;
+  if(cs.some(c=>clauseOK(r,c))) return true;
+  return (cs.length && !live.length) ? false : live.every(([k,f])=>fieldOK(r,k,f));
+}
+function cycleBadge(r,k){
+  if(!state.badgeFields.has(k) || !state.scalarFields.includes(k)) return false;
+  const list=cycleValues(k), old=val(r,k), n=list.length;
+  const at=list.findIndex(v=>valKey(v)===valKey(old));
+  for(let i=1;i<=n;i++){
+    const next=list[(at+i)%n];
+    if(valKey(next)===valKey(old)) break;        // all the way round: nothing else is allowed
+    r[k]=next;
+    if(!recordShown(r)) continue;
+    /* the whole-dataset tallies follow; the cycle and the colour order deliberately do not */
+    const m=state.values[k];
+    m.set(valKey(old),Math.max(0,(m.get(valKey(old))||0)-1)); m.set(valKey(next),(m.get(valKey(next))||0)+1);
+    const plan=state.colorCache;
+    if(plan&&plan.k===k) for(const e of plan.order){ if(e[0]===valKey(old)) e[1]=Math.max(0,e[1]-1); if(e[0]===valKey(next)) e[1]++; }
+    state.edits++; state.dataRev++;              // the data changed: nothing apply() cached still holds
+    renderNoteBtn(); renderColorPanel(); apply();
+    return true;
+  }
+  r[k]=old;
+  return false;
+}
 
 /* ---------- card colours ----------
    The first few values of the chosen field get a tint each, in the order the
@@ -1066,7 +1115,7 @@ function setRecordSource(key, keepSearch){
   state.shortOff.clear();
   /* the notes belonged to records that are gone; whoever got us here has already
      offered to save them. What the new array carries of its own is read in instead. */
-  state.notes.clear(); state.notesDirty=false; seedNotes(); renderNoteBtn();
+  state.notes.clear(); state.notesDirty=false; state.edits=0; seedNotes(); renderNoteBtn();
   state.page=0; if(!keepSearch){ state.search=""; $("#globalSearch").value=""; }
   populateFieldSelects();
   renderMeta(); renderFilters(); renderClauses(); apply();
@@ -1947,7 +1996,8 @@ function renderCards(){
         continue;
       }
       kv+='<div class="kv"><span class="k">'+esc(k)+'</span><span class="v">'+
-          (isBadge(k) ? '<span class="chip">'+renderValue(v,k)+'</span>' : renderValue(v,k))+'</span></div>'; }
+          (isBadge(k) ? '<span class="chip edit" data-bfield="'+esc(k)+'" data-idx="'+idx+'" title="'+CYCLE_TIP+'">'+
+             renderValue(v,k)+'</span>' : renderValue(v,k))+'</span></div>'; }
     /* a nested badge field is a row of chips in plain sight, not an expander: a
        handful of one-word tags is not worth a click to see */
     for(const {k,v} of d.nested) if(isBadge(k))
@@ -2074,7 +2124,9 @@ const NOTE_LABEL = () =>
 const noteOf = r => state.notes.get(r)||"";
 /* Something to write: normally a note to carry, but on an adopted column an edit
    that emptied the last one is a change too — the file has to lose the field. */
-const notesPending = () => state.notesDirty && (state.notes.size>0 || state.notesAdopted);
+/* anything the download would write that the file on disk does not have: notes, or
+   badge values changed by hand */
+const notesPending = () => state.edits>0 || (state.notesDirty && (state.notes.size>0 || state.notesAdopted));
 function seedNotes(){
   state.notesAdopted=false;
   if(!state.fields.includes(NOTE_FIELD)) return;
@@ -2091,7 +2143,8 @@ function renderNoteBtn(){
   b.classList.toggle("on",state.notesOn);   // green means the boxes are up, saved or not
   b.setAttribute("aria-pressed",String(state.notesOn));
   b.title = dirty
-    ? "Download the file as JSON, with "+(n?n+(n===1?" note":" notes"):"the notes")+" written in"
+    ? "Download the file as JSON, with "+(n||!state.edits?(n?n+(n===1?" note":" notes"):"the notes")+" written in":"")+
+      (state.edits?(n?" and ":"")+state.edits+(state.edits===1?" changed value":" changed values"):"")
     : state.notesOn ? "Hide the note boxes" : "Add a note to each record";
   /* the copy comes up with the boxes once there is something in them, and rides with
      the notes rather than with the unsaved state: it is a way of reading them out,
@@ -2155,13 +2208,15 @@ function downloadNotesJSON(){
   const name=(state.fileName||"").replace(/[?#].*$/,"").replace(/^.*[\\/]/,"")
              || "records.json";
   saveBlob(notesJSONText(),"application/json;charset=utf-8",name);
-  const pending=notesPending();
-  state.notesDirty=false;        // written out; the button goes back to being a toggle
+  const pending=notesPending(), ed=state.edits;
+  state.notesDirty=false; state.edits=0;   // written out; the button goes back to being a toggle
   renderNoteBtn();
   const n=state.notes.size;
   /* the save key gets here with nothing written, too: then it is just the file */
-  $("#copyStatus").textContent="Saved "+name+
-    (n ? " with "+n+(n===1?" note":" notes") : pending ? " with the notes cleared" : "");
+  const bits=[];
+  if(n) bits.push(n+(n===1?" note":" notes")); else if(pending&&!ed) bits.push("the notes cleared");
+  if(ed) bits.push(ed+(ed===1?" changed value":" changed values"));
+  $("#copyStatus").textContent="Saved "+name+(bits.length?" with "+bits.join(" and "):"");
 }
 
 const NOTHING_OFF=new Set();
@@ -2476,6 +2531,13 @@ $("#selClear").onclick=clearSelection;
 $("#copyShort").onclick=e=>copySelection(e.currentTarget,false);   // S: text, chosen fields
 $("#copyFull").onclick=e=>copySelection(e.currentTarget,true);     // F: rich HTML, everything shown
 
+/* capture, so a link inside the badge does not get the click first */
+$("#cards").addEventListener("click",e=>{
+  if(!(e.metaKey||e.ctrlKey)) return;
+  const chip=e.target.closest(".chip[data-bfield]"); if(!chip) return;
+  e.preventDefault(); e.stopPropagation();
+  cycleBadge(state.pageItems[+chip.dataset.idx], chip.dataset.bfield);
+},true);
 $("#cards").addEventListener("toggle",e=>{
   const d=e.target; if(!d.classList.contains("cf")||!d.open) return;
   const body=d.querySelector(".cf-body"); if(body.dataset.rendered==="1") return;
@@ -2679,10 +2741,13 @@ $("#sideToggle").onclick=()=>showSide($(".app").classList.contains("sidehidden")
 let guardAnswer=null;
 function askAboutNotes(what){
   if(!notesPending()) return Promise.resolve("go");
-  const n=state.notes.size;
-  $("#guardMsg").textContent = n
-    ? n+(n===1?" note has":" notes have")+" not been saved, and "+what+
-      " will discard "+(n===1?"it":"them")+"."
+  const n=state.notes.size, ed=state.edits;
+  const things=[]; if(n) things.push(n+(n===1?" note":" notes"));
+  if(ed) things.push(ed+(ed===1?" changed value":" changed values"));
+  const one=things.length===1 && (n===1||ed===1) && n+ed===1;
+  $("#guardMsg").textContent = things.length
+    ? things.join(" and ")+(one?" has":" have")+" not been saved, and "+what+
+      " will discard "+(one?"it":"them")+"."
     : "The notes have been cleared and not saved, and "+what+" will discard the change.";
   $("#guard").hidden=false;
   $("#guardSave").focus();
