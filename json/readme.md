@@ -357,8 +357,34 @@ whole dataset,
 A scalar badge field keeps its row and label; only the value wears the badge. A
 **nested** field qualifies when it holds nothing but scalars (a list of tags, not a
 list of objects), and then moves out of its expander into an ordinary row of badges —
-a handful of one-word tags is not worth a click to see. Booleans keep their green/red
-inside the badge; a small set of numbers (a rating, a few years) counts as labels too.
+a handful of one-word tags is not worth a click to see. A small set of numbers (a
+rating, a few years) counts as labels too.
+
+**Each badge text has its own color.** Colors are handed out over all the badge
+fields at once, so two badges are the same color exactly when they say the same
+thing — `active` is the same blue in whichever field it turns up, and no other text
+is that blue. A badge wears one hue at three weights: **dark for the text, very
+light for the fill, in between for the border**.
+
+- **The commonest values get the standard colors** — blue, green, red, orange,
+  purple, teal, pink, amber, lime, magenta, indigo, in that order of frequency over
+  the whole dataset (counting a text once per record per field it appears in).
+- Past those eleven, the rest get hues spun evenly round the color wheel, in a
+  second, more muted tone, so they stay different from the standard ones and from
+  each other. With many dozens of badge texts the later ones are necessarily close.
+- `true` and `false` keep green and red, as everywhere else in the viewer.
+- The assignment is made once from the file as loaded: filtering, paging and
+  [changing a value by hand](#changing-a-badge-by-hand) never reshuffle it.
+
+**The field a card is colored by prints as plain text.** When the
+[card color field](#card-colors) is a badge field, the whole card already says its
+value, so that one field drops its badge; every other badge keeps exactly the color
+it had, and the field gets its badge back when the card color field is changed or
+cleared. Its value can still be [changed with a Cmd/Ctrl-click](#changing-a-badge-by-hand),
+which recolors the card.
+
+The badge colors are not stored in the URL — they follow from the data. Chips inside an expander (the elements of an
+array that is not a badge field) stay neutral.
 
 The fields detected are listed in the metadata panel as **badge fields**. **Value
 badges** = `off` returns all of them to plain text and expanders (`badges=0` in the
@@ -552,8 +578,8 @@ clears the selection.
 honoring [switched-off fields](#switching-fields-on-and-off), the chosen title and
 subtitle, and the picture column. Empty fields are left out, as on screen. Any
 [note](#notes) on a record goes with it, last. Two things about the look of a card do
-not travel: its [color](#card-colors), and [badges](#badges) on scalar values, which
-print as plain values — a nested badge field is printed as the nested field it is.
+not travel: its [color](#card-colors), and [badges](#badges) on scalar values — with
+their colors — which print as plain values — a nested badge field is printed as the nested field it is.
 
 **The records come out in the order the page is sorted** — one rule, whether or not
 a record is on screen at the moment you press the button. Change the sort and the

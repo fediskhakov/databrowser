@@ -14,7 +14,7 @@ file you point it at.
   or objects are filtered on the values inside them. It reads the data's
   shape too — identifiers (DOI, ORCID, OpenAlex, ROR, arXiv, RePEc, …) become links
   to their resolver, image URLs become thumbnails, long text becomes expandable
-  sections, short categorical values become badges (Cmd/Ctrl-click one to reclassify
+  sections, short categorical values become color-coded badges (Cmd/Ctrl-click one to reclassify
   the record) — and cards can be colored by the value of any field, in a grid, a
   capped two- or three-column grid, or full-width rows. Tick the records you want and copy them out — a short text version
   carrying the fields you chose, or the full cards as HTML that pastes into an email

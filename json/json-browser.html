@@ -323,6 +323,10 @@
   @container (min-width:980px){
     .grid.full .card .kvwrap{grid-template-columns:repeat(3,minmax(0,1fr))}
     .grid.full .card .kvwrap>.kv:nth-child(-n+3){border-top:none} }
+  /* a coloured badge: the colours themselves ride inline, one hue per text */
+  .chip.bc{border:1px solid transparent;padding:0 8px}
+  .chip.bc .bool,.card.tint.dark:not(.noting) .chip.bc .bool,
+  .chip.bc a,.card.tint.dark:not(.noting) .chip.bc a{color:inherit}
   .chip{display:inline-block;background:var(--chip);border-radius:999px;padding:1px 8px;margin:1px 2px 1px 0;font-size:12px}
   /* every link the viewer renders — a resolved identifier or a URL from the data —
      looks the same: accent colour with a dotted underline that solidifies on hover */
@@ -641,6 +645,7 @@ const state = {
      defaults are not stored: they follow from the data, see colorPlan(). */
   colorSel:null, colorOver:new Map(), colorCache:null, colorOpen:null,
   badges:true, badgeFields:new Set(),              // fields whose values print as badges
+  badgeColor:new Map(),                            // badge text -> its colours, see colorBadges()
   /* Records ticked for copying, held by reference rather than by index: filtering,
      sorting and paging then cost the selection nothing. Deliberately not in the URL. */
   selected:new Set(),
@@ -953,6 +958,46 @@ function detectBadgeFields(){
          return isNested(v) && (!Array.isArray(v) || v.some(isNested)); })) continue;
     state.badgeFields.add(k);
   }
+  colorBadges();
+}
+/* ---------- badge colours ----------
+   Every distinct badge text gets a colour of its own, over all the badge fields at
+   once: two badges are the same colour exactly when they say the same thing, in
+   whichever field they sit. Handed out once, from the whole dataset, commonest
+   first — so the values met most often wear the standard, most familiar colours,
+   and filtering, paging or changing a value by hand never reshuffles them. Past the
+   standard hues the rest are spun round the wheel by the golden angle, in a second,
+   more muted tone, so no two land on the same colour.
+   true and false keep the green and red they have everywhere else.
+   One hue per badge, three weights of it: dark for the text, very light for the
+   fill, in between for the border. */
+const BADGE_HUES=[215,140,0,28,275,178,328,48,95,300,255];
+     /* blue, green, red, orange, purple, teal, pink, amber, lime, magenta, indigo —
+        the near neighbours of blue come last, where the rarer values are */
+function colorBadges(){
+  const tot=new Map();
+  for(const k of state.badgeFields) for(const [v,n] of state.values[k]) tot.set(v,(tot.get(v)||0)+n);
+  const order=[...tot.entries()].sort((a,b)=>b[1]-a[1] || byValue(a[0],b[0])).map(e=>e[0]);
+  const paint=(h,muted)=>muted
+    ? {fg:"hsl("+h+" 45% 24%)", bg:"hsl("+h+" 45% 91%)", bd:"hsl("+h+" 35% 74%)"}
+    : {fg:"hsl("+h+" 70% 30%)", bg:"hsl("+h+" 90% 95%)", bd:"hsl("+h+" 65% 82%)"};
+  const out=new Map(), free=BADGE_HUES.slice();
+  const take=h=>{ free.splice(free.indexOf(h),1); return paint(h,false); };
+  if(tot.has("true")) out.set("true",take(140));
+  if(tot.has("false")) out.set("false",take(0));
+  let extra=0;
+  for(const v of order){
+    if(out.has(v)) continue;
+    if(free.length){ out.set(v,paint(free.shift(),false)); continue; }
+    out.set(v,paint(Math.round((15+extra*137.508)%360*10)/10,true)); extra++;
+  }
+  state.badgeColor=out;
+}
+/* the style attribute for a badge saying `text`; inline, so a tinted card's own
+   chip rules do not wash it out */
+function badgeStyle(text){
+  const c=state.badgeColor&&state.badgeColor.get(String(text));
+  return c ? ' style="color:'+c.fg+';background:'+c.bg+';border-color:'+c.bd+'"' : '';
 }
 const isBadge = k => state.badges && state.badgeFields.has(k);
 
@@ -1996,14 +2041,19 @@ function renderCards(){
         continue;
       }
       kv+='<div class="kv"><span class="k">'+esc(k)+'</span><span class="v">'+
-          (isBadge(k) ? '<span class="chip edit" data-bfield="'+esc(k)+'" data-idx="'+idx+'" title="'+CYCLE_TIP+'">'+
+          /* the field the card is coloured by says its value with the whole card: a
+             badge on top would be a second colour for the same thing, so it prints
+             as plain text — still the thing to Cmd-click. The other badges keep
+             the colours they had: nothing is reassigned. */
+          (isBadge(k) ? '<span '+(plan&&plan.k===k ? 'class="bplain"' : 'class="chip bc"'+badgeStyle(valKey(v)))+
+             ' data-bfield="'+esc(k)+'" data-idx="'+idx+'" title="'+CYCLE_TIP+'">'+
              renderValue(v,k)+'</span>' : renderValue(v,k))+'</span></div>'; }
     /* a nested badge field is a row of chips in plain sight, not an expander: a
        handful of one-word tags is not worth a click to see */
     for(const {k,v} of d.nested) if(isBadge(k))
       kv+='<div class="kv"><span class="k">'+esc(k)+'</span><span class="v">'+
           (Array.isArray(v) ? v.filter(x=>!isMissing(x)) : [v]).map(x=>
-            '<span class="chip">'+renderScalar(x,k)+'</span>').join("")+'</span></div>';
+            '<span class="chip bc"'+badgeStyle(valKey(x))+'>'+renderScalar(x,k)+'</span>').join("")+'</span></div>';
     if(full) kv='<div class="kvwrap">'+kv+'</div>';
     for(const {k,n} of d.nested) if(!isBadge(k))
       cf+='<details class="cf" data-idx="'+idx+'" data-field="'+esc(k)+'">'+
@@ -2534,7 +2584,7 @@ $("#copyFull").onclick=e=>copySelection(e.currentTarget,true);     // F: rich HT
 /* capture, so a link inside the badge does not get the click first */
 $("#cards").addEventListener("click",e=>{
   if(!(e.metaKey||e.ctrlKey)) return;
-  const chip=e.target.closest(".chip[data-bfield]"); if(!chip) return;
+  const chip=e.target.closest("[data-bfield]"); if(!chip) return;
   e.preventDefault(); e.stopPropagation();
   cycleBadge(state.pageItems[+chip.dataset.idx], chip.dataset.bfield);
 },true);

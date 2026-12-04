@@ -62,6 +62,33 @@ const ok=(c,m)=>{ if(c) pass++; else { fail++; console.log("  FAIL "+m); } };
   ok((await row("dept")).chips.length===0, "a field with a two-word value is not a badge field");
   ok((await row("rank")).chips.length===0, "nor one whose values never repeat");
   ok((await ev(`document.querySelector('#metaBody').textContent`)).includes("badge fields"), "the metadata panel lists them");
+  console.log("  -- each badge text has its own colour --");
+  /* every badge on the page: its text and the three colours it wears */
+  const worn = await evj(`[...document.querySelectorAll('#cards .chip.bc')].map(c=>{ const cs=getComputedStyle(c);
+      return [c.textContent, cs.color, cs.backgroundColor, cs.borderTopColor]; })`);
+  const byText = new Map(); let consistent = true;
+  for(const [t,...c] of worn){ const k=c.join("|"); if(byText.has(t) && byText.get(t)!==k) consistent=false; byText.set(t,k); }
+  ok(consistent, "the same text wears the same colours on every card");
+  ok(byText.size===11 && new Set(byText.values()).size===11,
+     `and no two different texts share them (${byText.size} texts, ${new Set(byText.values()).size} colourings)`);
+  const lum = c => { const [r,g,b]=c.match(/[\d.]+/g).map(Number); return (0.2126*r+0.7152*g+0.0722*b)/255; };
+  ok(worn.every(([,fg,bg,bd])=>lum(fg)<0.45 && lum(bg)>0.85 && lum(bd)<lum(bg) && lum(bd)>lum(fg)),
+     "dark text, a light fill, and a border in between");
+  const hueOf = t => ev(`(state.badgeColor.get(${JSON.stringify(t)})||{fg:""}).fg`);
+  ok((await hueOf("true")).startsWith("hsl(140 ") && (await hueOf("false")).startsWith("hsl(0 "), "true and false stay green and red");
+  ok((await hueOf("active")).startsWith("hsl(215 "), "the commonest other badge takes the first standard colour: " + await hueOf("active"));
+  ok(await ev(`(()=>{ const b=document.querySelector('#cards .chip.bc .bool'); return getComputedStyle(b).color===getComputedStyle(b.parentNode).color; })()`),
+     "a boolean's own colour gives way to its badge's");
+  const std = await evj(`BADGE_HUES`);
+  ok(std.length>=11 && [...byText.keys()].every(t=>t), "eleven texts fit within the standard hues");
+  /* more texts than standard hues: the rest are generated, and still all different */
+  const many = await evj(`(()=>{ const keep=state.values.city, bf=state.badgeFields, bc=state.badgeColor;
+      state.values.city=new Map(Array.from({length:40},(_,i)=>["v"+i,40-i])); state.badgeFields=new Set(["city"]);
+      colorBadges(); const out=[...state.badgeColor.values()].map(c=>c.fg+c.bg);
+      const first=state.badgeColor.get("v0").fg;
+      state.values.city=keep; state.badgeFields=bf; state.badgeColor=bc; return [out.length, new Set(out).size, first]; })()`);
+  ok(many[0]===40 && many[1]===40, "forty texts get forty colourings");
+  ok(many[2].startsWith("hsl(215 "), "with the standard ones going to the most frequent");
   await shot("badges");
   await ev(`(()=>{ const s=document.querySelector('#badges'); s.value="0"; s.dispatchEvent(new Event('change',{bubbles:true})); })()`);
   await sleep(200);
@@ -86,6 +113,10 @@ const ok=(c,m)=>{ if(c) pass++; else { fail++; console.log("  FAIL "+m); } };
      "only scalar badges take the click — a nested field's chips do not");
   await cyc("city",{metaKey:true});
   ok(await valOf("Ann","city")==="Bergen", "Cmd-click moves the record on to the field's next value");
+  ok(await ev(`(()=>{ const c=[...document.querySelectorAll('#cards .card')[0].querySelectorAll('.chip[data-bfield]')].find(x=>x.dataset.bfield==="city");
+      return c.style.color===document.createElement('span').style.color ? false : getComputedStyle(c).color; })()`)
+     === await ev(`(()=>{ const p=document.createElement('span'); p.style.color=state.badgeColor.get("Bergen").fg; document.body.appendChild(p);
+      const c=getComputedStyle(p).color; p.remove(); return c; })()`), "and the badge takes the new value's colour");
   ok(same((await row("city")).chips, ["Bergen"]), "and the card shows it");
   ok(await ev(`document.querySelector('#noteBtn').classList.contains('dirty')`), "the file is now unsaved, as after a note");
   ok((await ev(`document.querySelector('#noteBtn').title`)).includes("1 changed value"), "and the button says what it would write");
@@ -156,6 +187,24 @@ const ok=(c,m)=>{ if(c) pass++; else { fail++; console.log("  FAIL "+m); } };
   ok(cs.filter(c=>c[1]===T[0]).length===5 && cs.filter(c=>c[1]===T[1]).length===4 && cs.filter(c=>c[1]===T[2]).length===2,
      "every card takes its value's colour");
   ok(cs.find(c=>c[0]==="Lea")[1]===null, "a record with no value stays plain");
+  console.log("  -- the colour field gives up its badge --");
+  const cityCell = () => evj(`(()=>{ const kv=[...document.querySelector('#cards .card').querySelectorAll('.kv')].find(x=>x.querySelector('.k').textContent==="city");
+      return {chips:kv.querySelectorAll('.chip').length, text:kv.querySelector('.v').textContent, plain:!!kv.querySelector('.bplain[data-bfield]')}; })()`);
+  ok(same(await cityCell(), {chips:0, text:"Oslo", plain:true}), "the field the card is coloured by prints as plain text");
+  const others = () => evj(`[...document.querySelector('#cards .card').querySelectorAll('.chip.bc')].map(c=>[c.textContent,c.getAttribute('style')])`);
+  const withField = await others();
+  ok(withField.length===4, "the other badges are still badges: " + withField.map(x=>x[0]).join(", "));
+  await pick("");
+  const without = await others();
+  ok((await cityCell()).chips===1, "with no colour field it is a badge again");
+  ok(same(without.filter(x=>x[0]!=="Oslo"), withField), "and the other badges' colours are the same either way");
+  await pick("city");
+  await ev(`(()=>{ const c=document.querySelector('#cards .card .bplain[data-bfield]');
+      c.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,metaKey:true})); })()`); await sleep(250);
+  ok(await ev(`state.records[0].city`)==="Bergen" && (await cards())[0][1]===T[1], "Cmd-click still changes it, and the card changes colour");
+  await ev(`(()=>{ const r=state.records[0]; cycleBadge(r,"city"); cycleBadge(r,"city"); state.edits=0; renderNoteBtn(); })()`); await sleep(250);
+  ok(await ev(`state.records[0].city`)==="Oslo", "put back as the fixture has it");
+  cs = await cards();
   ok(await ev(`getComputedStyle(document.querySelector('#cards .card.tint')).backgroundColor`)===rgb(T[0]),
      "and the colour is the card's background");
   ok(await ev(`location.search`)==="?file=color-test.json&rec=people&cf=city", "defaults cost the URL nothing but the field: " + await ev(`location.search`));
