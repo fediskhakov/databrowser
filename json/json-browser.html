@@ -323,6 +323,24 @@
   @container (min-width:980px){
     .grid.full .card .kvwrap{grid-template-columns:repeat(3,minmax(0,1fr))}
     .grid.full .card .kvwrap>.kv:nth-child(-n+3){border-top:none} }
+  /* A dot scale: a thin line with a round stop per value, filled from the left as far
+     as the record's own. Each stop draws the piece of line that leads up to it, so
+     the filled part of the line ends exactly where the filled stops do. */
+  .dots{display:inline-flex;align-items:center;vertical-align:middle;margin-right:7px;--dotc:var(--accent)}
+  .dots .dot{position:relative;flex:0 0 auto;width:9px;height:9px;border-radius:50%;box-sizing:border-box;
+             border:1.5px solid #c3c9d2;background:var(--panel)}
+  .dots .dot+.dot{margin-left:6px}
+  .dots .dot+.dot::before{content:"";position:absolute;right:calc(100% + 1.5px);top:50%;width:6px;height:1.5px;
+             margin-top:-.75px;background:#c3c9d2}
+  .dots .dot.on{background:var(--dotc);border-color:var(--dotc)}
+  .dots .dot.on::before{background:var(--dotc)}
+  .dotn{color:var(--muted);font-size:12px}
+  .card.tint.dark:not(.noting) .dots{--dotc:#fff}
+  /* the fields offered for it, in the Display panel */
+  #scaleFields{display:flex;flex-wrap:wrap;gap:4px}
+  #scaleFields .ftog{flex-direction:row;color:var(--ink);font-size:12px;padding:2px 9px 2px 7px}   /* .opts label would stack it */
+  #scaleFields .ftog.off{text-decoration:none}
+  #scaleBox[hidden]{display:none}
   /* a coloured badge: the colours themselves ride inline, one hue per text */
   .chip.bc{border:1px solid transparent;padding:0 8px}
   .chip.bc .bool,.card.tint.dark:not(.noting) .chip.bc .bool,
@@ -521,6 +539,11 @@ Each saved set shows how many records it matches, and after × how many would di
       <label>Value badges
         <select id="badges"><option value="1">auto</option><option value="0">off</option></select>
       </label>
+      <div id="scaleBox" hidden>
+        <div class="muted" style="font-size:12px;margin-bottom:3px"
+             title="Whole-number fields that can be drawn as a line of dots, filled up to the record's value">Dot scale fields</div>
+        <div id="scaleFields"></div>
+      </div>
     </div>
   </aside>
   <div id="sideGrip" role="separator" aria-orientation="vertical"
@@ -646,6 +669,7 @@ const state = {
   colorSel:null, colorOver:new Map(), colorCache:null, colorOpen:null,
   badges:true, badgeFields:new Set(),              // fields whose values print as badges
   badgeColor:new Map(),                            // badge text -> its colours, see colorBadges()
+  scales:new Set(), scaleInfo:{},                  // fields drawn as dot scales; field -> {lo,hi} for those that can be
   /* Records ticked for copying, held by reference rather than by index: filtering,
      sorting and paging then cost the selection nothing. Deliberately not in the URL. */
   selected:new Set(),
@@ -931,7 +955,50 @@ function analyze(){
   detectImageFields();
   measureFields();
   detectBadgeFields();
+  detectScaleFields();
   state.colorCache=null; state.cycleCache=null;
+}
+
+/* ---------- dot scales ----------
+   A field holding nothing but whole numbers over a short range — a rating, a level,
+   a count out of a few — can be drawn as a line of stops filled from the left up to
+   the record's value. Offered, never imposed: which integers are a scale and which
+   are a year or an id is the reader's call, so these are only the candidates and
+   the Display panel does the designating.
+   The scale starts at 0 whenever the largest value is SCALE_STOPS or below (and
+   none is negative): the stops run 1..max and 0 fills none, whatever the smallest
+   value in the file. Otherwise they run min..max, the smallest value filling one stop. Past SCALE_STOPS a line
+   of dots stops being readable at a glance, so longer ranges are not offered. */
+const SCALE_STOPS=12, INT_VAL=/^-?\d+$/;
+function detectScaleFields(){
+  state.scaleInfo=bare();
+  for(const k of state.scalarFields){
+    const m=state.values[k]; if(!m.size) continue;
+    let min=Infinity, max=-Infinity, ok=true;
+    for(const v of m.keys()){ if(!INT_VAL.test(v)){ ok=false; break; } const n=+v; if(n<min) min=n; if(n>max) max=n; }
+    if(!ok) continue;
+    const lo = (min>=0 && max<=SCALE_STOPS) ? 1 : min;
+    if(max<lo || max-lo+1>SCALE_STOPS) continue;
+    state.scaleInfo[k]={lo,hi:max,zero:lo===1};
+  }
+}
+const isScale = k => state.scales.has(k) && !!state.scaleInfo[k];
+function scaleHTML(v,k,idx){
+  const {lo,hi}=state.scaleInfo[k], n=+v;
+  let dots="";
+  for(let i=lo;i<=hi;i++) dots+='<span class="dot'+(i<=n?" on":"")+'" data-n="'+i+'"></span>';
+  return '<span class="dots" data-sfield="'+esc(k)+'" data-idx="'+idx+'" role="img" aria-label="'+esc(String(v))+
+    ' on a scale of '+lo+' to '+hi+'" title="'+esc(String(v))+' of '+hi+' — '+CYCLE_TIP.replace(" to change","")+
+    ' a stop to set it">'+dots+'</span><span class="dotn">'+esc(String(v))+'</span>';
+}
+function renderScaleFields(){
+  const ks=Object.keys(state.scaleInfo);
+  $("#scaleBox").hidden=!ks.length;
+  $("#scaleFields").innerHTML=ks.map(k=>{
+    const on=state.scales.has(k), i=state.scaleInfo[k];
+    return '<label class="ftog'+(on?"":" off")+'" title="'+i.lo+' to '+i.hi+'"><input type="checkbox" data-scale="'+esc(k)+'"'+
+      (on?" checked":"")+'>'+esc(k)+'</label>';
+  }).join("");
 }
 
 /* ---------- badge fields ----------
@@ -1035,17 +1102,39 @@ function cycleBadge(r,k){
     if(valKey(next)===valKey(old)) break;        // all the way round: nothing else is allowed
     r[k]=next;
     if(!recordShown(r)) continue;
-    /* the whole-dataset tallies follow; the cycle and the colour order deliberately do not */
-    const m=state.values[k];
-    m.set(valKey(old),Math.max(0,(m.get(valKey(old))||0)-1)); m.set(valKey(next),(m.get(valKey(next))||0)+1);
-    const plan=state.colorCache;
-    if(plan&&plan.k===k) for(const e of plan.order){ if(e[0]===valKey(old)) e[1]=Math.max(0,e[1]-1); if(e[0]===valKey(next)) e[1]++; }
-    state.edits++; state.dataRev++;              // the data changed: nothing apply() cached still holds
-    renderNoteBtn(); renderColorPanel(); apply();
+    commitEdit(k,old,next);
     return true;
   }
   r[k]=old;
   return false;
+}
+/* A value of field k has just been changed in a record, from old to next: bring
+   everything that counts values up to date and mark the file unsaved. */
+function commitEdit(k,old,next){
+  /* the whole-dataset tallies follow; the cycle and the colour order deliberately do not */
+  const m=state.values[k];
+  m.set(valKey(old),Math.max(0,(m.get(valKey(old))||0)-1)); m.set(valKey(next),(m.get(valKey(next))||0)+1);
+  const plan=state.colorCache;
+  if(plan&&plan.k===k) for(const e of plan.order){ if(e[0]===valKey(old)) e[1]=Math.max(0,e[1]-1); if(e[0]===valKey(next)) e[1]++; }
+  state.edits++; state.dataRev++;              // the data changed: nothing apply() cached still holds
+  renderNoteBtn(); renderColorPanel(); apply();
+}
+/* Cmd/Ctrl-click on a stop of a dot scale: the record takes that stop's value. On
+   the stop it already ends at, it steps one back instead — the way down to 0 on a
+   scale that starts there, and a quick "one less" anywhere. Any stop will do, used
+   in the data or not: a scale is the whole range. The same two rules as a badge
+   otherwise — a value the current filters would hide is refused, and the change
+   makes the file unsaved. A number stays a number, a "3" stays a string. */
+function setScale(r,k,n){
+  const info=state.scaleInfo[k]; if(!info||!state.scales.has(k)) return false;
+  const old=val(r,k); if(isMissing(old)) return false;
+  if(n===+old) n--;
+  if(n===+old || n>info.hi || n<(info.zero?0:info.lo)) return false;
+  const next=typeof old==="string" ? String(n) : n;
+  r[k]=next;
+  if(!recordShown(r)){ r[k]=old; return false; }
+  commitEdit(k,old,next);
+  return true;
 }
 
 /* ---------- card colours ----------
@@ -1154,6 +1243,7 @@ function setRecordSource(key, keepSearch){
   analyze();
   state.titleSel=null; state.subSel=null; state.imageSel=null;
   state.colorSel=null; state.colorOver.clear(); state.colorOpen=null;   // values differ per array, as fields do
+  state.scales.clear();
   state.sorts=[]; state.sortSig=null;
   state.hidden.clear(); state.clauses=[];                         // field names differ per array
   state.selected.clear();                        // the basket held records of the old array
@@ -1818,6 +1908,7 @@ function syncURL(){
     list("cc", [...state.colorOver].map(([v,c])=>packColor(c)+"~"+v));
   }
   if(state.badges===false) put("badges","0");
+  if(state.scales && state.scales.size) list("sc", state.fields.filter(k=>state.scales.has(k)));   // dot-scale fields
   if(state.page>0) put("page", String(state.page+1));
   const clause=(n,terms)=>{                        // n is "" for the live set, 1,2,… for saved ones
     const present=[], missing=[];
@@ -1875,6 +1966,8 @@ function restoreFromParams(params){
     renderColorPanel();
   }
   if(params.one("badges")==="0"){ state.badges=false; $("#badges").value="0"; }
+  for(const k of params.many("sc")) if(state.scaleInfo[k]) state.scales.add(k);
+  renderScaleFields();
   const q=params.one("q");                       // lowercased like the box does, so a
   if(q){ state.search=q.toLowerCase(); $("#globalSearch").value=q; }   // hand-typed ?q=Foo matches
   const qm=params.one("qm");                     // links written before exact text became
@@ -1978,6 +2071,7 @@ function populateFieldSelects(){
   c.innerHTML='<option value="">(none)</option>'+scalarOptions();
   c.value=colorField()===null ? "" : colorField();
   renderColorPanel();
+  renderScaleFields();
 }
 function titleField(){
   if(state.titleSel && state.scalarFields.includes(state.titleSel)) return state.titleSel;
@@ -2045,7 +2139,8 @@ function renderCards(){
              badge on top would be a second colour for the same thing, so it prints
              as plain text — still the thing to Cmd-click. The other badges keep
              the colours they had: nothing is reassigned. */
-          (isBadge(k) ? '<span '+(plan&&plan.k===k ? 'class="bplain"' : 'class="chip bc"'+badgeStyle(valKey(v)))+
+          (isScale(k) ? scaleHTML(v,k,idx) :
+           isBadge(k) ? '<span '+(plan&&plan.k===k ? 'class="bplain"' : 'class="chip bc"'+badgeStyle(valKey(v)))+
              ' data-bfield="'+esc(k)+'" data-idx="'+idx+'" title="'+CYCLE_TIP+'">'+
              renderValue(v,k)+'</span>' : renderValue(v,k))+'</span></div>'; }
     /* a nested badge field is a row of chips in plain sight, not an expander: a
@@ -2584,6 +2679,13 @@ $("#copyFull").onclick=e=>copySelection(e.currentTarget,true);     // F: rich HT
 /* capture, so a link inside the badge does not get the click first */
 $("#cards").addEventListener("click",e=>{
   if(!(e.metaKey||e.ctrlKey)) return;
+  const dot=e.target.closest(".dots .dot");
+  if(dot){
+    const sc=dot.parentNode;
+    e.preventDefault(); e.stopPropagation();
+    setScale(state.pageItems[+sc.dataset.idx], sc.dataset.sfield, +dot.dataset.n);
+    return;
+  }
   const chip=e.target.closest("[data-bfield]"); if(!chip) return;
   e.preventDefault(); e.stopPropagation();
   cycleBadge(state.pageItems[+chip.dataset.idx], chip.dataset.bfield);
@@ -2722,6 +2824,12 @@ $("#colorVals").addEventListener("click",e=>{
   const row=e.target.closest(".crow"); if(!row) return;      // anywhere on the row opens its palette
   state.colorOpen = state.colorOpen===row.dataset.cval ? null : row.dataset.cval;
   renderColorPanel();
+});
+$("#scaleFields").addEventListener("change",e=>{
+  const k=e.target.dataset&&e.target.dataset.scale; if(k===undefined) return;
+  if(e.target.checked) state.scales.add(k); else state.scales.delete(k);
+  e.target.closest(".ftog").classList.toggle("off",!e.target.checked);
+  renderCards(); syncURL();
 });
 $("#badges").addEventListener("change",e=>{ state.badges=e.target.value==="1"; renderMeta(); renderCards(); syncURL(); });
 $("#autoLink").addEventListener("change",e=>{ state.autoLink=e.target.value==="1"; renderMeta(); renderCards(); syncURL(); });

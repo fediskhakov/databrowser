@@ -175,6 +175,70 @@ const ok=(c,m)=>{ if(c) pass++; else { fail++; console.log("  FAIL "+m); } };
   ok(await valOf("Ann","status")==="retired", "back to the fixture's value");
   await ev(`(()=>{ state.edits=0; renderNoteBtn(); })()`);
 
+  console.log("\n== dot scales ==");
+  ok(same(await evj(`Object.keys(state.scaleInfo)`), ["rank"]), "only a whole-number field over a short range is offered");
+  /* where the stops start, for values the fixture does not have: the detector run on a stand-in tally */
+  const origin = vals => evj(`(()=>{ const keep=state.values.rank;
+    state.values.rank=new Map(${JSON.stringify(vals)}.map(v=>[String(v),1])); detectScaleFields();
+    const i=state.scaleInfo.rank||null; state.values.rank=keep; detectScaleFields(); return i; })()`);
+  ok(same(await origin([3,4,5]), {lo:1,hi:5,zero:true}), "a largest value of 12 or below starts the scale at 0, whatever the smallest is");
+  ok(same(await origin([7,12]), {lo:1,hi:12,zero:true}), "12 itself included");
+  ok(same(await origin([2021,2026]), {lo:2021,hi:2026,zero:false}), "a larger one runs from the smallest value");
+  ok(same(await origin([-2,3]), {lo:-2,hi:3,zero:false}), "and so does a field with a negative value");
+  ok(same(await origin([5,13]), {lo:5,hi:13,zero:false}), "one past 12 is already a larger one");
+  ok(await origin([0,13])===null, "and a range that needs more than twelve stops is still not offered");
+  ok(same(await evj(`state.scaleInfo.rank`), {lo:1,hi:12,zero:true}), "the fixture's own field is back as it was");
+  ok(same(await evj(`[...document.querySelectorAll('#scaleFields input')].map(i=>[i.dataset.scale,i.checked])`), [["rank",false]]),
+     "in the Display panel, and not switched on by itself");
+  ok(await ev(`document.querySelectorAll('#cards .dots').length`)===0, "so nothing is drawn as a scale yet");
+  await ev(`document.querySelector('#scaleFields input').click()`); await sleep(250);
+  /* a card's scale: how many stops, how many filled, and the number printed beside it */
+  const scale = name => evj(`(()=>{ const c=[...document.querySelectorAll('#cards .card')].find(c=>c.querySelector('h3').textContent.trim()===${JSON.stringify(name)});
+      const d=c.querySelector('.dots[data-sfield="rank"]'); if(!d) return null;
+      const dots=[...d.querySelectorAll('.dot')];
+      return {stops:dots.length, on:dots.filter(x=>x.classList.contains('on')).length,
+              left:dots.every((x,i)=>x.classList.contains('on')===(i<dots.filter(y=>y.classList.contains('on')).length)),
+              n:c.querySelector('.dotn').textContent}; })()`);
+  ok(same(await scale("Cy"), {stops:12, on:3, left:true, n:"3"}), "a stop per value of the range, filled from the left up to the record's: " + JSON.stringify(await scale("Cy")));
+  ok(same(await scale("Lea"), {stops:12, on:12, left:true, n:"12"}) && (await scale("Ann")).on===1, "from one stop to all of them");
+  ok(await ev(`(()=>{ const d=document.querySelector('#cards .dots'), on=d.querySelector('.dot.on'), off=d.querySelector('.dot:not(.on)');
+      const r=x=>getComputedStyle(x); return r(on).borderRadius==="50%" && r(on).backgroundColor!==r(off).backgroundColor &&
+        parseFloat(getComputedStyle(off,'::before').height)<=2; })()`), "round stops on a thin line, filled ones in the accent colour");
+  ok((await ev(`location.search`)).includes("sc=rank"), "the URL carries the designation");
+  await shot("scale");
+  const stop = async (name,n,mod) => { await ev(`(()=>{ const c=[...document.querySelectorAll('#cards .card')].find(c=>c.querySelector('h3').textContent.trim()===${JSON.stringify(name)});
+      c.querySelector('.dots .dot[data-n="${n}"]').dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,...${JSON.stringify(mod||{})}})); })()`); await sleep(250); };
+  await stop("Cy",7);
+  ok(await valOf("Cy","rank")===3, "a plain click on a stop changes nothing");
+  await stop("Cy",7,{metaKey:true});
+  ok(await valOf("Cy","rank")===7 && (await scale("Cy")).on===7, "Cmd-click on a stop sets the record to it, as a number");
+  ok(await ev(`document.querySelector('#noteBtn').classList.contains('dirty')`), "and the file is unsaved, as after a badge change");
+  await stop("Cy",7,{ctrlKey:true});
+  ok(await valOf("Cy","rank")===6, "on the stop it already ends at, it steps one back");
+  await stop("Ann",1,{metaKey:true});
+  ok(await valOf("Ann","rank")===0 && same(await scale("Ann"), {stops:12, on:0, left:true, n:"0"}), "which is the way down to nothing filled");
+  await stop("Ann",1,{metaKey:true});
+  ok(await valOf("Ann","rank")===1, "and back");
+  await ev(`document.querySelector('.ffield[data-field="rank"]').open=true`); await sleep(200);
+  /* one at a time, found afresh: each click repaints the list the next box is in */
+  const tickRank = async v => { await ev(`[...document.querySelectorAll('.ffield[data-field="rank"] .vals input')].find(c=>c.dataset.val===${JSON.stringify(v)}).click()`); await sleep(250); };
+  await tickRank("5"); await tickRank("6");
+  ok(same((await cards()).map(c=>c[0]).sort(), ["Cy","Eve","Fay"]), "rank filtered to 5 or 6");
+  await stop("Cy",9,{metaKey:true});
+  ok(await valOf("Cy","rank")===6, "a stop the filter would hide the record at is refused");
+  await stop("Cy",5,{metaKey:true});
+  ok(await valOf("Cy","rank")===5, "one it allows is taken");
+  await tickRank("5"); await tickRank("6");
+  await stop("Cy",3,{metaKey:true});
+  ok(await valOf("Cy","rank")===3, "filter cleared, and the fixture's value restored");
+  /* unsaved changes would stop the reload at the browser's own "leave site?" prompt */
+  await ev(`(()=>{ state.edits=0; renderNoteBtn(); })()`);
+  await send("Page.reload",{}); await sleep(500); await loaded();
+  ok(await ev(`document.querySelectorAll('#cards .dots').length`)===12 && await ev(`document.querySelector('#scaleFields input').checked`),
+     "a link with sc= opens with the scale drawn");
+  await ev(`document.querySelector('#scaleFields input').click()`); await sleep(250);
+  ok(await ev(`document.querySelectorAll('#cards .dots').length`)===0 && !(await ev(`location.search`)).includes("sc="), "unticked, it is a number again");
+
   console.log("\n== colouring by a field ==");
   ok((await cards()).every(c=>c[1]===null), "no card is coloured until a field is picked");
   ok(await ev(`document.querySelector('#colorVals').children.length`)===0, "and the panel lists nothing");

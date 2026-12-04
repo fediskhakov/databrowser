@@ -293,6 +293,7 @@ never disabled — "no filters — every record is shown" is a description too.
 | **View** | `cards` (a grid of as many columns as fit), `cards (two columns)` / `cards (three columns)` (the same grid with an upper bound on the columns — a narrow window still drops to fewer), or `full-width records` (one per row, see below) |
 | **Auto-link IDs** | Turns recognized [identifiers](#identifiers) into links |
 | **Value badges** | `auto` prints the values of [badge fields](#badges) as badges; `off` prints them as plain text |
+| **Dot scale fields** | Tick a whole-number field to draw its value as a [dot scale](#dot-scales); shown only when the data has such a field |
 
 The title and subtitle fields are omitted from the card body to avoid repetition.
 
@@ -420,6 +421,32 @@ is then one click each.
   list of tags) and the title or subtitle are not editable. There is no undo other
   than cycling on round.
 
+### Dot scales
+
+A rating, a level, a count out of a few: a whole number over a short range reads
+faster as a picture. Tick the field under **Dot scale fields** and each card draws
+its value as a thin line with a round stop per value, **filled from the left** as far
+as the record's own, with the number itself beside it.
+
+- **Which fields are offered.** Scalar fields whose values are all whole numbers
+  (as numbers or as digit strings) and whose range needs at most 12 stops. Nothing
+  is switched on by itself: whether an integer is a scale or a year or an id is your
+  call, so the viewer only lists the candidates. A chip's tooltip gives its range.
+- **The stops.** When the largest value in the file is 12 or below (and none is
+  negative) the scale starts at 0: the stops run from 1 to the largest value, whatever
+  the smallest one is, and 0 fills none of them. Otherwise — years, say — they run
+  from the smallest value to the largest, the smallest filling one stop.
+- **Changing a value** works as for [badges](#changing-a-badge-by-hand): **Cmd-click**
+  (**Ctrl-click** on Windows and Linux) a stop and the record takes that stop's
+  value — any stop, whether or not another record has it. Cmd-clicking the stop the
+  line already ends at steps one back, which is also the way down to 0. A value the
+  current filters or search would hide the record at is refused; a number stays a
+  number; and the change makes the file unsaved until it is
+  [downloaded](#the-two-ways-out).
+- A field shown as a scale is not also shown as a badge. The designation travels in
+  the link as `sc=` followed by the field names; filtering, sorting and the copies
+  still see the plain number.
+
 ---
 
 ## Metadata & dataset info panel
@@ -465,6 +492,8 @@ See [choosing what the short copy prints](#choosing-what-the-short-copy-prints).
 - **Badges.** A field with a small set of one-word values prints them as
   [badges](#badges), and a scalar one can be
   [changed with a Cmd/Ctrl-click](#changing-a-badge-by-hand).
+- **Dot scales.** A whole-number field you designate is drawn as a
+  [line of filled stops](#dot-scales), editable the same way.
 - **Nested fields** appear as collapsible `field (n)` expanders, rendered lazily:
   an array of objects renders each item compactly (a `title`/`name` gets any of
   `journal, venue, source, year, date` appended); an array of scalars renders as
@@ -581,7 +610,7 @@ honoring [switched-off fields](#switching-fields-on-and-off), the chosen title a
 subtitle, and the picture column. Empty fields are left out, as on screen. Any
 [note](#notes) on a record goes with it, last. Two things about the look of a card do
 not travel: its [color](#card-colors), and [badges](#badges) on scalar values — with
-their colors — which print as plain values — a nested badge field is printed as the nested field it is.
+their colors — and [dot scales](#dot-scales), which print as plain values — a nested badge field is printed as the nested field it is.
 
 **The records come out in the order the page is sorted** — one rule, whether or not
 a record is on screen at the moment you press the button. Change the sort and the
@@ -680,7 +709,7 @@ while they are up**. The icon says what a click will do:
 |---|---|---|
 | outlined green, **✎** pencil and sheet | the boxes are hidden | shows them |
 | filled green, **✎** | the boxes are up, nothing unsaved | hides them again |
-| filled green, **↓** arrow | notes edited — or [badge values changed](#changing-a-badge-by-hand) — since the last save | [downloads the JSON](#the-two-ways-out) with them written in |
+| filled green, **↓** arrow | notes edited — or [badge](#changing-a-badge-by-hand) or [dot-scale](#dot-scales) values changed — since the last save | [downloads the JSON](#the-two-ways-out) with them written in |
 
 The arrow means there is something to save, so an unsaved note — or a value changed
 by hand — is visible from the header and the way to deal with it is the same button.
@@ -769,8 +798,8 @@ differ from the original's. Downloading is what marks the notes and changes save
 page, which holds none of the data; the key is taken instead and downloads the JSON
 file, notes and all, exactly as the green arrow does — from anywhere on the page, a
 note box included, and whether or not anything is unsaved (with no notes it is simply
-the file as loaded). Notes and hand-changed badge values are the only things the
-viewer changes in the data; filters, sorting and display settings live in the URL,
+the file as loaded). Notes and hand-changed badge and dot-scale values are the only
+things the viewer changes in the data; filters, sorting and display settings live in the URL,
 not in the file. The browser's
 *File → Save Page As* menu item cannot be intercepted by a page and still saves the
 HTML.
@@ -819,6 +848,7 @@ belong to your screen).
 | `cf` | [Card color](#card-colors) field |
 | `cc=<color>~<value>,…` | Colors that differ from the defaults: a palette position (`0`–`b`), `-` for none, or 3-/6-digit hex without `#` |
 | `badges` | `0` turns [value badges](#badges) off |
+| `sc=<fields>` | Fields drawn as [dot scales](#dot-scales) |
 | `page` | 1-based page number |
 | `f.<field>=a,b,c` | Selected values for `<field>` |
 | `p=<fields>` / `m=<fields>` | Fields whose "not missing" / "missing" box is set |
@@ -884,7 +914,8 @@ hand them to the browser.
 - A copied selection is a snapshot of the display, not of the data: it holds what
   the cards show, not the fields you switched off, and no JSON structure. The short
   copy narrows that further, to the fields ticked for it.
-- [Notes](#notes) and [badge values changed by hand](#changing-a-badge-by-hand) live
+- [Notes](#notes) and values changed by hand ([badges](#changing-a-badge-by-hand),
+  [dot scales](#dot-scales)) live
   in the page, not in the file or the link. Download the JSON (the green arrow, or
   Ctrl/Cmd+S) before you close the tab; nothing else will keep them.
 - Badge detection is a heuristic like the others, with fixed thresholds; **Value
@@ -918,4 +949,5 @@ object holding an array, a repeated value, the several ways of being empty, a fi
 that is a scalar in one record and an array in the next),
 `color-test.json` (card colors and badges: a field to color by with one record
 missing it, scalar and nested badge fields and their near-misses — a two-word value,
-values that never repeat, an array of objects — and a second record array).
+values that never repeat, an array of objects — a whole-number field for the dot
+scale, and a second record array).
