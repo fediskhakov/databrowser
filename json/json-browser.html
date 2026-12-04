@@ -253,6 +253,11 @@
   /* cards */
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
   .grid.full{grid-template-columns:1fr}
+  /* An upper bound on the number of columns: a track may not be narrower than its
+     share of N across, so auto-fill can never fit an N+1th — and never narrower than
+     the usual 330px either, so a small window still drops to fewer. */
+  .grid.c2{grid-template-columns:repeat(auto-fill,minmax(max(330px,calc((100% - 12px)/2)),1fr))}
+  .grid.c3{grid-template-columns:repeat(auto-fill,minmax(max(330px,calc((100% - 24px)/3)),1fr))}
   .card{background:var(--panel);border:1px solid var(--line);border-radius:11px;
         padding:12px 13px 26px;box-shadow:0 1px 2px rgba(16,24,40,.04);position:relative}
   /* The select box sits in the strip the extra bottom padding reserves, so it lands
@@ -304,9 +309,20 @@
   .kv .k{color:var(--muted);font-size:12px;word-break:break-word}
   .kv .v{min-width:0;word-break:break-word}
   /* full-width view: inline-wrapped fields to use horizontal space */
-  .grid.full .card .kvwrap{display:flex;flex-wrap:wrap;gap:6px 18px}
-  .grid.full .card .kv{grid-template-columns:none;display:flex;gap:6px;border-top:none;padding:1px 0;align-items:baseline}
-  .grid.full .card .kv .k::after{content:":"}
+  /* One 140px label column would strand most of a full-width row, so the rows run
+     in up to three columns side by side — and every row in them is the row a card
+     has, untouched: the same label, the same width for it, the same rule above. How
+     many columns depends on the width of the record, not of the window — the panel
+     may be open, folded or dragged wide — hence the container query. The first row
+     of EACH column goes without its rule, as a card's first row does. */
+  .grid.full .card{container-type:inline-size}
+  .grid.full .card .kvwrap{display:grid;grid-template-columns:minmax(0,1fr);column-gap:28px}
+  @container (min-width:620px){
+    .grid.full .card .kvwrap{grid-template-columns:repeat(2,minmax(0,1fr))}
+    .grid.full .card .kvwrap>.kv:nth-child(-n+2){border-top:none} }
+  @container (min-width:980px){
+    .grid.full .card .kvwrap{grid-template-columns:repeat(3,minmax(0,1fr))}
+    .grid.full .card .kvwrap>.kv:nth-child(-n+3){border-top:none} }
   .chip{display:inline-block;background:var(--chip);border-radius:999px;padding:1px 8px;margin:1px 2px 1px 0;font-size:12px}
   /* every link the viewer renders — a resolved identifier or a URL from the data —
      looks the same: accent colour with a dotted underline that solidifies on hover */
@@ -493,7 +509,7 @@ Each saved set shows how many records it matches, and after × how many would di
       </label>
       <div id="colorVals"></div>
       <label>View
-        <select id="viewMode"><option value="cards">cards</option><option value="full">full-width records</option></select>
+        <select id="viewMode"><option value="cards">cards</option><option value="cards2">cards (two columns)</option><option value="cards3">cards (three columns)</option><option value="full">full-width records</option></select>
       </label>
       <label>Auto-link IDs
         <select id="autoLink"><option value="1">on</option><option value="0">off</option></select>
@@ -944,13 +960,14 @@ const isBadge = k => state.badges && state.badgeFields.has(k);
    belongs to the value: filtering, sorting and paging never repaint a card. The
    palette is not cycled; past its end a value has no colour until the reader gives
    it one. Text stays in the text colour; only the card's ground changes. */
-/* Eight hues evenly round the OKLCH circle at one pale chroma, alternating between
-   two lightnesses: as far apart as colours this pale can be. Neighbours in the list
-   are far apart in hue, since the defaults are handed out in this order. The order
-   and the length are link format — cc= names a colour by its place here — so add at
-   the end, and never reorder. */
-const PALETTE=["#b4e7fc","#ffd2be","#cde8c0","#edd3fa","#feeec1","#ffdeed","#c3fcf0","#dfedff"];
-const PALETTE_NAMES=["sky","peach","green","lilac","yellow","pink","mint","periwinkle"];
+/* Twelve hues round the OKLCH circle, all at one very high lightness and very low
+   chroma: pale first — a wash behind the card's text, not a signal colour — and only
+   as distinct as that allows. Neighbours in the list are far apart in hue, since the
+   defaults are handed out in this order. The order and the length are link format —
+   cc= names a colour by its place here — so add at the end, and never reorder. */
+const PALETTE=["#e5f3ff","#ffece2","#e9f7e3","#faecff","#f4f3dd","#ffeaeb",
+               "#dcf9f8","#eff0ff","#feefdc","#e0f9ed","#ffeaf6","#ddf7ff"];
+const PALETTE_NAMES=["blue","peach","green","lilac","yellow","rose","aqua","periwinkle","apricot","mint","pink","sky"];
 const COLOR_ROWS=60;       // how many values the panel lists
 function colorField(){
   return state.colorSel!==null && state.scalarFields.includes(state.colorSel) ? state.colorSel : null;
@@ -989,7 +1006,7 @@ function unpackColor(t){
   return /^[0-9a-f]{6}$/.test(t) ? "#"+t : null;
 }
 /* One row per value: a swatch, the value, how many records hold it. Clicking a row
-   opens the palette under it — eight very pale colours of different hues, pale
+   opens the palette under it — twelve very pale colours of different hues, pale
    enough that the card's text reads on every one, and "none". A fixed palette
    rather than a free picker: the colours stay apart from each other, and a link
    needs one character to name one. */
@@ -1744,7 +1761,8 @@ function restoreFromParams(params){
   const rec=params.one("rec");
   if(rec && arrayCandidates(state.raw).some(c=>c.key===rec)){ $("#recordArray").value=rec; setRecordSource(rec,true); }
   const ps=params.one("ps"); if(ps){ state.pageSize=ps==="all"?"all":(+ps||100); $("#pageSize").value=ps; }
-  const view=params.one("view"); if(view){ state.viewMode=view; $("#viewMode").value=view; }
+  const view=params.one("view");               // an unknown one would leave the select blank
+  if(["cards","cards2","cards3","full"].includes(view)){ state.viewMode=view; $("#viewMode").value=view; }
   const links=params.one("links"); if(links==="0"){ state.autoLink=false; $("#autoLink").value="0"; }
   /* the long names are the pre-2026-08 spelling, still read so old links work */
   const title=params.one("t")||params.one("title");
@@ -1905,7 +1923,7 @@ function recordRows(r,ctx){
   return {tv:val(r,tf), sub:isMissing(sv)?undefined:sv, img, imgKey:imgF, rows, nested};
 }
 function renderCards(){
-  $("#cards").className="grid"+(state.viewMode==="full"?" full":"");
+  $("#cards").className="grid"+({full:" full",cards2:" c2",cards3:" c3"}[state.viewMode]||"");
   const full=state.viewMode==="full", ctx=cardCtx();
   const plan=colorPlan();
   $("#cards").innerHTML=state.pageItems.map((r,idx)=>{

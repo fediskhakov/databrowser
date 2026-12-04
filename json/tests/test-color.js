@@ -105,7 +105,7 @@ const ok=(c,m)=>{ if(c) pass++; else { fail++; console.log("  FAIL "+m); } };
   await openPal("Oslo");
   const pal = await evj(`[...document.querySelectorAll('#colorVals .cpal .csw')].map(b=>b.dataset.cpick)`);
   await shot("palette");
-  ok(same(pal, [...T, ""]), "a click on a row opens the palette under it: eight pale colours and none");
+  ok(same(pal, [...T, ""]), "a click on a row opens the palette under it: twelve pale colours and none");
   ok(await ev(`document.querySelectorAll('#colorVals input[type=color]').length`)===0, "and there is no free picker");
   ok(await ev(`document.querySelector('#colorVals .cpal .csw.cur').dataset.cpick`)===T[0], "the value's present colour is marked");
   ok(await evj(`PALETTE.map(isDarkColor)`).then(a=>a.every(x=>!x)), "every palette colour is pale enough for dark text");

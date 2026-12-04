@@ -83,6 +83,66 @@ const ok=(c,m)=>{ if(c) pass++; else { fail++; console.log("  FAIL "+m); } };
   ok(Object.values(noted.people[0]).includes("kept"), "and the note is in the file that comes down");
   ok(await ev(`!document.querySelector('#noteBtn').classList.contains('dirty')`), "which counts as saving it");
 
+  console.log("\n== the views ==");
+  const go = async q => { await send("Page.navigate",{url:`http://127.0.0.1:${PORT}/json-browser.html?file=color-test.json${q}`});
+    await sleep(600); await loaded(); };
+  const setView = async v => { await ev(`(()=>{ const s=document.querySelector('#viewMode'); s.value=${JSON.stringify(v)};
+      s.dispatchEvent(new Event('change',{bubbles:true})); })()`); await sleep(250); };
+  /* how many cards share the first row */
+  const across = () => ev(`(()=>{ const c=[...document.querySelectorAll('#cards .card')], t=c[0].getBoundingClientRect().top;
+      return c.filter(x=>x.getBoundingClientRect().top===t).length; })()`);
+  await send("Emulation.setDeviceMetricsOverride",{width:2200,height:1000,deviceScaleFactor:1,mobile:false});
+  await go("");
+  ok(same(JSON.parse(await ev(`JSON.stringify([...document.querySelectorAll('#viewMode option')].map(o=>o.value))`)),
+          ["cards","cards2","cards3","full"]), "four views are offered");
+  const auto = await across();
+  ok(auto>3, `on a wide screen plain cards take as many columns as fit (${auto})`);
+  await setView("cards3");
+  ok(await across()===3, "three columns is an upper bound of three");
+  await setView("cards2");
+  ok(await across()===2, "two columns, of two");
+  ok((await ev(`location.search`)).includes("view=cards2"), "and the URL carries the view");
+  await send("Emulation.setDeviceMetricsOverride",{width:1100,height:1000,deviceScaleFactor:1,mobile:false});
+  await setView("cards3");
+  ok(await across()===2, "a bound, not a count: a narrower window still drops to what fits");
+  await send("Emulation.setDeviceMetricsOverride",{width:1400,height:1000,deviceScaleFactor:1,mobile:false});
+  await go("&view=cards3");
+  ok(await ev(`document.querySelector('#viewMode').value`)==="cards3" && await across()===3, "a ?view=cards3 link opens in it");
+  await go("&view=nonsense");
+  ok(await ev(`document.querySelector('#viewMode').value`)==="cards", "an unknown view is ignored");
+
+  console.log("\n== full-width rows: aligned columns ==");
+  await setView("full");
+  /* every label's right edge and every value's left edge, for the first record */
+  const cols = async () => JSON.parse(await ev(`(()=>{ const c=document.querySelector('#cards .card');
+      const r=x=>Math.round(x.getBoundingClientRect().right), l=x=>Math.round(x.getBoundingClientRect().left);
+      return JSON.stringify({k:[...c.querySelectorAll('.kvwrap .k')].map(r), v:[...c.querySelectorAll('.kvwrap .v')].map(l),
+        top:[...c.querySelectorAll('.kvwrap .k')].map(x=>Math.round(x.getBoundingClientRect().top)),
+        names:[...c.querySelectorAll('.kvwrap .k')].map(x=>x.textContent)}); })()`));
+  let c = await cols();
+  ok(same(c.names, ["rank","city","status","tenured","dept","tags"]), "the scalar fields and the badge row, in field order");
+  ok(new Set(c.k).size===3, `three columns of labels at this width (${[...new Set(c.k)].join(", ")})`);
+  ok(c.k[0]===c.k[3] && c.k[1]===c.k[4] && c.k[2]===c.k[5], "labels share one track down each column");
+  ok(c.v[0]===c.v[3] && c.v[1]===c.v[4] && c.v[2]===c.v[5], "and the values start together after them");
+  ok(c.top[0]===c.top[1] && c.top[1]===c.top[2] && c.top[3]>c.top[0], "filled row by row");
+  /* the label is the card's label, to the pixel: read both and compare */
+  const label = () => ev(`(()=>{ const k=document.querySelector('#cards .kv .k'), cs=getComputedStyle(k);
+      return JSON.stringify([cs.color, cs.fontSize, cs.textAlign, Math.round(k.getBoundingClientRect().width),
+        getComputedStyle(k,'::after').content, getComputedStyle(k.parentNode).borderTopStyle,
+        getComputedStyle(document.querySelectorAll('#cards .kv')[3]).borderTopWidth]); })()`);
+  const fullLabel = await label();
+  await setView("cards"); const cardLabel = await label(); await setView("full");
+  ok(fullLabel===cardLabel, "a field name looks exactly as it does on a card: " + fullLabel);
+  ok(await ev(`(()=>{ const d=[...document.querySelectorAll('#cards details.cf')];
+      return d.length>0 && d.every(x=>x.dataset.field==="works"); })()`), "a nested field is the same expander a card shows");
+  await ev(`document.querySelector('#sideToggle').click()`); await sleep(200);
+  await send("Emulation.setDeviceMetricsOverride",{width:800,height:1000,deviceScaleFactor:1,mobile:false}); await sleep(300);
+  c = await cols();
+  ok(new Set(c.k).size===2, "a narrower record has two columns");
+  await send("Emulation.setDeviceMetricsOverride",{width:500,height:1000,deviceScaleFactor:1,mobile:false}); await sleep(300);
+  c = await cols();
+  ok(new Set(c.k).size===1 && new Set(c.v).size===1, "and a phone-width one a single aligned column");
+
   ok(errors.length===0, "no exceptions: "+JSON.stringify(errors.slice(0,2)));
   console.log(`\n${pass} passed, ${fail} failed\n`);
   ws.close(); chrome.kill(); process.exit(fail?1:0);

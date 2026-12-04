@@ -626,7 +626,9 @@ const chrome = spawn(CHROME, ["--headless", "--disable-gpu", `--remote-debugging
     const cs = getComputedStyle(card), c = card.getBoundingClientRect();
     const i = card.querySelector('.cardimg').getBoundingClientRect();
     const h = card.querySelector('h3').getBoundingClientRect();
-    const rows = [...card.querySelectorAll('.kv')].map(e => e.getBoundingClientRect());
+    /* in the full-width view a row is display:contents and has no box of its own: its label stands in */
+    const rows = [...card.querySelectorAll('.kv')].map(e => { const b = e.getBoundingClientRect();
+      return b.width ? b : e.firstElementChild.getBoundingClientRect(); });
     return JSON.stringify({
       imgTop: Math.round(i.top), imgBottom: Math.round(i.bottom),
       imgLeft: Math.round(i.left), imgRight: Math.round(i.right),

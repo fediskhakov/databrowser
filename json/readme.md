@@ -286,11 +286,21 @@ never disabled — "no filters — every record is shown" is a description too.
 | **Card subtitle field** | Optional smaller heading; `(none)` by default |
 | **Card image field** | Which column supplies the [thumbnail](#images) |
 | **Card color field** | Colors each card by its value of this field — see [Card colors](#card-colors); `(none)` by default |
-| **View** | `cards` (grid) or `full-width records` (one per row) |
+| **View** | `cards` (a grid of as many columns as fit), `cards (two columns)` / `cards (three columns)` (the same grid with an upper bound on the columns — a narrow window still drops to fewer), or `full-width records` (one per row, see below) |
 | **Auto-link IDs** | Turns recognized [identifiers](#identifiers) into links |
 | **Value badges** | `auto` prints the values of [badge fields](#badges) as badges; `off` prints them as plain text |
 
 The title and subtitle fields are omitted from the card body to avoid repetition.
+
+**Full-width records** show the same things a card does, arranged for a wide row. A
+card's fixed label column would strand most of the width, so the scalar fields run in
+**aligned columns** — three on a wide record, two on a narrower one, one at phone
+width, judged by the width of the record itself rather than of the window. Each
+column is a card's own list of rows: the field names look exactly as they do on a
+card (same lettering, same fixed label width, same hairline between rows), so the
+values start together down a column. Fields fill row by row in field order. [Badge rows](#badges) sit in the same
+columns; nested fields are the same expanders a card has; long text is printed in
+place below, since a full-width row has the room to read it.
 
 ### Card colors
 
@@ -299,18 +309,18 @@ background, the color of the value it holds there. The field's values are listed
 under the select — in the order its filter panel lists them, with their counts — each
 with a color swatch:
 
-- **Defaults.** The first eight values get a color each, in palette order. The
-  palette is not cycled: from the ninth on, a value has no color until you give
+- **Defaults.** The first twelve values get a color each, in palette order. The
+  palette is not cycled: from the thirteenth on, a value has no color until you give
   it one, so two values never share a color by accident. The panel lists the first
   60 values.
-- **Click a row** to open the palette under it: eight very pale colors of different
+- **Click a row** to open the palette under it: twelve very pale colors of different
   hues — pale enough that the card's text reads on every one — and a struck-through
   box for *none*. Pick one and the palette closes. **reset** returns every value to
   its default. A fixed palette rather than a free color picker keeps the colors apart
   from one another, and lets a link name one in a single character.
-  The eight are spaced evenly round the hue circle at two alternating lightnesses,
-  which is as far apart as colors this pale can be made; they are still close
-  relatives, so the value's own badge or row remains the thing to read.
+  Paleness comes first: the twelve are a wash behind the text rather than signal
+  colors, so neighboring hues are close relatives and the value's own badge or row
+  remains the thing to read.
 - **The color belongs to the value**, not to its position: defaults are assigned
   from the whole dataset, so filtering, sorting and paging never repaint a card. A
   record with no value in the field stays plain.
@@ -322,7 +332,7 @@ with a color swatch:
 
 The choice travels in the link as `cf=<field>`, and `cc=` lists only the colors that
 differ from the defaults, as `<color>~<value>`: the color is its position in the
-palette as one digit (`0`–`7`), or `-` for a default taken away —
+palette as one base-36 digit (`0`–`b`), or `-` for a default taken away —
 `cf=city&cc=3~Oslo,-~Bergen`. Because the defaults are derived from the data rather
 than written down, such a link shows the same colors only against the same file; a
 color you picked yourself is always in the link. A hand-written link may also give
@@ -723,12 +733,12 @@ Every filter, sort and display change is written back into the address bar via
 | `sa` / `sd` | A sort level, ascending or descending. Repeatable — levels apply in the order they appear |
 | `sla` / `sld` | The same, by [last word](#sorting) |
 | `ps` | Records per page; omitted when `100` |
-| `view` | `full` for full-width records |
+| `view` | `cards2` / `cards3` for cards in at most two / three columns, `full` for full-width records |
 | `links` | `0` disables identifier auto-linking |
 | `t` / `st` | Card title / subtitle field |
 | `img` | Card image field; empty (`img=`) means explicitly none |
 | `cf` | [Card color](#card-colors) field |
-| `cc=<color>~<value>,…` | Colors that differ from the defaults: a palette position (`0`–`7`), `-` for none, or 3-/6-digit hex without `#` |
+| `cc=<color>~<value>,…` | Colors that differ from the defaults: a palette position (`0`–`b`), `-` for none, or 3-/6-digit hex without `#` |
 | `badges` | `0` turns [value badges](#badges) off |
 | `page` | 1-based page number |
 | `f.<field>=a,b,c` | Selected values for `<field>` |
