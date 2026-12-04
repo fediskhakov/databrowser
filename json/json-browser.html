@@ -24,7 +24,7 @@
   a{color:var(--accent);text-decoration:none;word-break:break-all}
   a:hover{text-decoration:underline}
   .muted{color:var(--muted)}
-  .app{display:grid;grid-template-columns:310px 1fr;grid-template-rows:auto 1fr;
+  .app{display:grid;grid-template-columns:var(--side-w,310px) 1fr;grid-template-rows:auto 1fr;
        grid-template-areas:"top top" "side main";height:100vh}
   header.top{grid-area:top;background:var(--panel);border-bottom:1px solid var(--line);
        padding:10px 16px;display:flex;gap:14px;align-items:center;flex-wrap:wrap;z-index:5}
@@ -37,6 +37,13 @@
      a sliver of the screen. Hidden, its grid column collapses to nothing. */
   .app.sidehidden{grid-template-columns:0 1fr}
   .app.sidehidden aside.side{display:none}
+  /* The panel's right edge, to drag: a strip in the panel's own grid cell rather than
+     inside the panel, which scrolls and would carry it away. */
+  #sideGrip{grid-area:side;justify-self:end;width:7px;margin-right:-7px;z-index:4;   /* past the edge: clear of the panel's scrollbar */
+            cursor:col-resize;touch-action:none}
+  #sideGrip:hover,#sideGrip.drag{background:var(--accent);opacity:.35}
+  .app.sidehidden #sideGrip{display:none}
+  body.resizing{cursor:col-resize;user-select:none}
   #sideToggle{font-size:14px;line-height:1;padding:5px 9px;flex:none}
   /* Green throughout — it is the notes' button, and green is the notes' colour — and
      a true toggle: outlined while the boxes are hidden, filled while they are up.
@@ -60,6 +67,7 @@
     .app, .app.sidehidden{grid-template-columns:1fr;grid-template-areas:"top" "side" "main";
        height:auto;min-height:100vh}
     aside.side{border-right:none;border-bottom:1px solid var(--line);max-height:70vh}
+    #sideGrip{display:none}                 /* stacked: there is no edge to drag */
     main.main{overflow:visible}
     header.top h1{font-size:14px}
   }
@@ -227,6 +235,20 @@
   .opts{display:flex;flex-direction:column;gap:8px;border:1px solid var(--line);border-radius:8px;padding:9px;background:#fff}
   .opts label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--muted)}
   .opts select{width:100%}
+  /* the colour field's values, one row each: swatch, value, how many, clear */
+  #colorVals{display:flex;flex-direction:column;gap:2px;font-size:12px;max-height:260px;overflow:auto}
+  #colorVals:empty{display:none}
+  .crow{display:flex;align-items:center;gap:6px;cursor:pointer;border-radius:4px;padding:1px 2px}
+  .crow:hover,.crow[data-open]{background:var(--chip)}
+  .csw{flex:0 0 auto;width:20px;height:16px;padding:0;border:1px solid rgba(0,0,0,.18);border-radius:4px;
+       background:#fff;cursor:pointer}
+  /* no colour: an empty box struck through, so it never reads as white */
+  .csw.none{background:linear-gradient(to top right,transparent 46%,#b8bec7 46%,#b8bec7 54%,transparent 54%) #fff}
+  .csw.cur{outline:2px solid var(--accent);outline-offset:1px}
+  .crow .vtxt{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--ink)}
+  .crow .vc{color:var(--muted)}
+  .cpal{display:flex;flex-wrap:wrap;gap:5px;padding:5px 4px 7px 28px}
+  .cfoot{display:flex;justify-content:space-between;align-items:center;gap:6px;color:var(--muted);margin-top:3px}
   .spacer{flex:1}
   /* cards */
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px}
@@ -239,6 +261,19 @@
           cursor:pointer;accent-color:var(--accent)}
   .selbox:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   .card.sel{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+  /* A card coloured by one of its fields. The colour rides on a custom property, not
+     an inline background, so the rules below — the note's green wash among them —
+     can still win. A dark pick turns the card's own text light; everything that
+     sets a colour of its own inside the card follows. */
+  .card.tint{background:var(--tint)}
+  .card.tint .kv,.card.tint details.cf{border-top-color:rgba(0,0,0,.08)}
+  .card.tint .chip{background:rgba(255,255,255,.6)}
+  .card.tint.dark:not(.noting){color:#fff;--muted:rgba(255,255,255,.78)}
+  .card.tint.dark:not(.noting) a,.card.tint.dark:not(.noting) details.cf>summary,
+  .card.tint.dark:not(.noting) .bool{color:#fff}
+  .card.tint.dark:not(.noting) .kv,.card.tint.dark:not(.noting) details.cf{border-top-color:rgba(255,255,255,.22)}
+  .card.tint.dark:not(.noting) .chip{background:rgba(255,255,255,.2)}
+  .card.tint.dark .note{color:var(--ink)}
   /* the card being written on, washed in the notes' own green — after .sel, so a
      selected card still shows which one has the cursor in it */
   .card.noting{background:var(--ok-pale);border-color:var(--ok);box-shadow:0 0 0 1px var(--ok)}
@@ -453,14 +488,23 @@ Each saved set shows how many records it matches, and after × how many would di
       <label>Card image field
         <select id="imageField"></select>
       </label>
+      <label>Card color field
+        <select id="colorField"></select>
+      </label>
+      <div id="colorVals"></div>
       <label>View
         <select id="viewMode"><option value="cards">cards</option><option value="full">full-width records</option></select>
       </label>
       <label>Auto-link IDs
         <select id="autoLink"><option value="1">on</option><option value="0">off</option></select>
       </label>
+      <label>Value badges
+        <select id="badges"><option value="1">auto</option><option value="0">off</option></select>
+      </label>
     </div>
   </aside>
+  <div id="sideGrip" role="separator" aria-orientation="vertical"
+       title="Drag to resize the panel — double-click for the default width"></div>
 
   <main class="main">
     <details class="meta" id="metaBox">
@@ -576,6 +620,11 @@ const state = {
   autoLink:true, linkPlan:{}, linkFields:{},   // identifier auto-linking (presentational only)
   imageFields:[], imageAuto:null, imageSel:null,   // columns holding images; the safe default; the pick
   fieldLen:{},                                     // how long each column's values print
+  /* Cards coloured by a field: which one, and the colours the reader changed —
+     value -> "#rrggbb", or "" for a value whose default colour was taken away. The
+     defaults are not stored: they follow from the data, see colorPlan(). */
+  colorSel:null, colorOver:new Map(), colorCache:null, colorOpen:null,
+  badges:true, badgeFields:new Set(),              // fields whose values print as badges
   /* Records ticked for copying, held by reference rather than by index: filtering,
      sorting and paging then cost the selection nothing. Deliberately not in the URL. */
   selected:new Set(),
@@ -858,6 +907,116 @@ function analyze(){
   buildLinkPlan();          // reuse the distinct-value maps to decide per-field linking
   detectImageFields();
   measureFields();
+  detectBadgeFields();
+  state.colorCache=null;
+}
+
+/* ---------- badge fields ----------
+   A field that sorts its records into a few short labels — a status, a category, a
+   yes/no, a handful of tags — reads better as a badge than as running text. Judged
+   per field over the whole dataset, like every other display rule here: at most
+   BADGE_MAX distinct values, every one a single short word, and few enough that
+   they repeat (else every column of a six-record file would qualify, the names
+   included). Links and pictures already have a rendering of their own.
+   A nested field qualifies only when it holds nothing but scalars — its value map
+   pools the leaves of objects too, and those are not labels of the record. */
+const BADGE_MAX=12, BADGE_LEN=24;
+function detectBadgeFields(){
+  state.badgeFields=new Set();
+  const nested=new Set(state.complexFields);
+  for(const k of state.filterFields){
+    const m=state.values[k], n=m.size;
+    if(!n || n>BADGE_MAX || n*2>state.presCount[k]) continue;
+    if(own.call(state.linkFields,k) || state.imageFields.includes(k)) continue;
+    let word=true;
+    for(const v of m.keys()) if(v.length>BADGE_LEN || /\s/.test(v) || /^https?:/i.test(v)){ word=false; break; }
+    if(!word) continue;
+    if(nested.has(k) && state.records.some(r=>{ const v=val(r,k);
+         return isNested(v) && (!Array.isArray(v) || v.some(isNested)); })) continue;
+    state.badgeFields.add(k);
+  }
+}
+const isBadge = k => state.badges && state.badgeFields.has(k);
+
+/* ---------- card colours ----------
+   The first few values of the chosen field get a tint each, in the order the
+   field's own filter panel lists them over the WHOLE dataset — so the colour
+   belongs to the value: filtering, sorting and paging never repaint a card. The
+   palette is not cycled; past its end a value has no colour until the reader gives
+   it one. Text stays in the text colour; only the card's ground changes. */
+/* Eight hues evenly round the OKLCH circle at one pale chroma, alternating between
+   two lightnesses: as far apart as colours this pale can be. Neighbours in the list
+   are far apart in hue, since the defaults are handed out in this order. The order
+   and the length are link format — cc= names a colour by its place here — so add at
+   the end, and never reorder. */
+const PALETTE=["#b4e7fc","#ffd2be","#cde8c0","#edd3fa","#feeec1","#ffdeed","#c3fcf0","#dfedff"];
+const PALETTE_NAMES=["sky","peach","green","lilac","yellow","pink","mint","periwinkle"];
+const COLOR_ROWS=60;       // how many values the panel lists
+function colorField(){
+  return state.colorSel!==null && state.scalarFields.includes(state.colorSel) ? state.colorSel : null;
+}
+function colorPlan(){
+  const k=colorField(); if(k===null) return null;
+  const c=state.colorCache; if(c && c.k===k) return c;
+  const order=sortVals([...state.values[k].entries()],k), def=new Map();
+  order.slice(0,PALETTE.length).forEach(([v],i)=>def.set(v,PALETTE[i]));
+  return state.colorCache={k,order,def};
+}
+function colorOf(v,plan){                       // v: a value key; null when it has no colour
+  if(state.colorOver.has(v)) return state.colorOver.get(v)||null;
+  return plan.def.get(v)||null;
+}
+/* dark enough that the card's text has to turn light (relative luminance, sRGB) */
+function isDarkColor(hex){
+  const c=[1,3,5].map(i=>{ const x=parseInt(hex.slice(i,i+2),16)/255;
+    return x<=0.04045 ? x/12.92 : Math.pow((x+0.055)/1.055,2.4); });
+  return 0.2126*c[0]+0.7152*c[1]+0.0722*c[2] < 0.3;
+}
+/* Colours in the URL, as short as they go: a palette colour is its place in the
+   palette, one base-36 digit; "-" is a default colour taken away. Any other colour —
+   only a hand-written link can carry one — is hex without the #, three digits where
+   six say no more. */
+function packColor(c){
+  if(!c) return "-";
+  const i=PALETTE.indexOf(c); if(i>=0) return i.toString(36);
+  return /^#(.)\1(.)\2(.)\3$/.test(c) ? c[1]+c[3]+c[5] : c.slice(1);
+}
+function unpackColor(t){
+  t=String(t).toLowerCase();
+  if(t==="-") return "";
+  if(/^[0-9a-z]$/.test(t)) return PALETTE[parseInt(t,36)]||null;
+  if(/^[0-9a-f]{3}$/.test(t)) return "#"+t[0]+t[0]+t[1]+t[1]+t[2]+t[2];
+  return /^[0-9a-f]{6}$/.test(t) ? "#"+t : null;
+}
+/* One row per value: a swatch, the value, how many records hold it. Clicking a row
+   opens the palette under it — eight very pale colours of different hues, pale
+   enough that the card's text reads on every one, and "none". A fixed palette
+   rather than a free picker: the colours stay apart from each other, and a link
+   needs one character to name one. */
+function renderColorPanel(){
+  const box=$("#colorVals"), plan=colorPlan();
+  if(!plan){ box.innerHTML=""; state.colorOpen=null; return; }
+  const sw=(c,attr,title,cur)=>'<button class="csw'+(c?'':' none')+(cur?' cur':'')+'" '+attr+
+    (c?' style="background:'+c+'"':'')+' title="'+esc(title)+'" aria-label="'+esc(title)+'"></button>';
+  const rows=plan.order.slice(0,COLOR_ROWS).map(([v,n])=>{
+    const c=colorOf(v,plan), open=state.colorOpen===v;
+    return '<div class="crow" data-cval="'+esc(v)+'"'+(open?' data-open="1"':'')+'>'+
+      sw(c,'data-cswatch="1"',"choose a color for "+v,false)+
+      '<span class="vtxt" title="'+esc(v)+'">'+esc(v)+'</span><span class="vc">'+n+'</span></div>'+
+      (open ? '<div class="cpal" data-cval="'+esc(v)+'">'+
+          PALETTE.map((p,i)=>sw(p,'data-cpick="'+p+'"',PALETTE_NAMES[i],p===c)).join("")+
+          sw(null,'data-cpick=""',"no color",!c)+'</div>' : '');
+  }).join("");
+  const more=plan.order.length-COLOR_ROWS;
+  box.innerHTML=rows+'<div class="cfoot"><span>'+(more>0?"…"+more+" more values, uncolored":"")+'</span>'+
+    (state.colorOver.size?'<button class="mini" id="colorReset" title="back to the default colors">reset</button>':'')+'</div>';
+}
+function setColor(v,c){                         // c: "#rrggbb", or "" for none
+  const plan=colorPlan(); if(!plan) return;
+  if((plan.def.get(v)||"")===c) state.colorOver.delete(v);    // the default needs no writing down
+  else state.colorOver.set(v,c);
+  state.colorOpen=null;                         // picked: the palette folds away
+  renderColorPanel(); renderCards(); syncURL();
 }
 
 /* ---------- load ---------- */
@@ -883,6 +1042,7 @@ function setRecordSource(key, keepSearch){
   state.meta=metaFor(state.raw,key);
   analyze();
   state.titleSel=null; state.subSel=null; state.imageSel=null;
+  state.colorSel=null; state.colorOver.clear(); state.colorOpen=null;   // values differ per array, as fields do
   state.sorts=[]; state.sortSig=null;
   state.hidden.clear(); state.clauses=[];                         // field names differ per array
   state.selected.clear();                        // the basket held records of the old array
@@ -910,6 +1070,8 @@ function renderMeta(){
     lf.map(k=>k+" ("+state.linkFields[k]+")").join(", ")+(state.autoLink?"":"   — auto-linking off")));
   if(state.imageFields.length) rows.push(metaRow("image fields",
     '<span id="imgNote">'+imageNote()+'</span>', true));
+  if(state.badgeFields.size) rows.push(metaRow("badge fields",
+    [...state.badgeFields].join(", ")+(state.badges?"":"   — badges off")));
   for(const k in state.meta){
     const v=state.meta[k];
     /* A file that parks its metadata in an object — "metadata": {...} — would
@@ -1538,6 +1700,13 @@ function syncURL(){
   /* the card image is the one setting whose default is not "none", so "none" has to
      be written down — as an empty value, not a sentinel word */
   if(state.imageSel!==null) put("img", state.imageSel);
+  /* The colour field, then only the colours that differ from the defaults, each as
+     <colour>~<value>: the colour first, so the value may hold anything at all. */
+  if(state.colorSel){
+    put("cf", state.colorSel);
+    list("cc", [...state.colorOver].map(([v,c])=>packColor(c)+"~"+v));
+  }
+  if(state.badges===false) put("badges","0");
   if(state.page>0) put("page", String(state.page+1));
   const clause=(n,terms)=>{                        // n is "" for the live set, 1,2,… for saved ones
     const present=[], missing=[];
@@ -1584,6 +1753,16 @@ function restoreFromParams(params){
   if(sub!==null){ state.subSel = sub==="__none__"?"":sub; $("#subField").value=state.subSel; }
   const im=params.one("img");
   if(im!==null){ state.imageSel = im==="__none__"?"":im; $("#imageField").value=state.imageSel; }
+  const cf=params.one("cf");
+  if(cf && state.scalarFields.includes(cf)){
+    state.colorSel=cf; $("#colorField").value=cf;
+    for(const item of params.many("cc")){
+      const i=item.indexOf("~"), c=i<0?null:unpackColor(item.slice(0,i));
+      if(c!==null) state.colorOver.set(item.slice(i+1),c);
+    }
+    renderColorPanel();
+  }
+  if(params.one("badges")==="0"){ state.badges=false; $("#badges").value="0"; }
   const q=params.one("q");                       // lowercased like the box does, so a
   if(q){ state.search=q.toLowerCase(); $("#globalSearch").value=q; }   // hand-typed ?q=Foo matches
   const qm=params.one("qm");                     // links written before exact text became
@@ -1683,6 +1862,10 @@ function populateFieldSelects(){
     state.imageFields.map(k=>'<option value="'+esc(k)+'">'+esc(k)+'</option>').join("");
   const imf=imageField(); i.value = imf===null ? "" : imf;
   i.disabled = !state.imageFields.length;
+  const c=$("#colorField");
+  c.innerHTML='<option value="">(none)</option>'+scalarOptions();
+  c.value=colorField()===null ? "" : colorField();
+  renderColorPanel();
 }
 function titleField(){
   if(state.titleSel && state.scalarFields.includes(state.titleSel)) return state.titleSel;
@@ -1724,6 +1907,7 @@ function recordRows(r,ctx){
 function renderCards(){
   $("#cards").className="grid"+(state.viewMode==="full"?" full":"");
   const full=state.viewMode==="full", ctx=cardCtx();
+  const plan=colorPlan();
   $("#cards").innerHTML=state.pageItems.map((r,idx)=>{
     const d=recordRows(r,ctx), tv=d.tv;
     /* a heading that is itself an identifier becomes a link, keeping the heading's own color */
@@ -1744,9 +1928,16 @@ function renderCards(){
             '<div class="cf-body" data-rendered="0"></div></details>';
         continue;
       }
-      kv+='<div class="kv"><span class="k">'+esc(k)+'</span><span class="v">'+renderValue(v,k)+'</span></div>'; }
+      kv+='<div class="kv"><span class="k">'+esc(k)+'</span><span class="v">'+
+          (isBadge(k) ? '<span class="chip">'+renderValue(v,k)+'</span>' : renderValue(v,k))+'</span></div>'; }
+    /* a nested badge field is a row of chips in plain sight, not an expander: a
+       handful of one-word tags is not worth a click to see */
+    for(const {k,v} of d.nested) if(isBadge(k))
+      kv+='<div class="kv"><span class="k">'+esc(k)+'</span><span class="v">'+
+          (Array.isArray(v) ? v.filter(x=>!isMissing(x)) : [v]).map(x=>
+            '<span class="chip">'+renderScalar(x,k)+'</span>').join("")+'</span></div>';
     if(full) kv='<div class="kvwrap">'+kv+'</div>';
-    for(const {k,n} of d.nested)
+    for(const {k,n} of d.nested) if(!isBadge(k))
       cf+='<details class="cf" data-idx="'+idx+'" data-field="'+esc(k)+'">'+
           '<summary title="double-click to open this field on every card">'+esc(k)+' ('+n+')</summary>'+
           '<div class="cf-body" data-rendered="0"></div></details>';
@@ -1761,10 +1952,13 @@ function renderCards(){
     const box='<input type="checkbox" class="selbox" data-idx="'+idx+'"'+(on?' checked':'')+
       ' title="select this record — double-click for every card on the page"'+
       ' aria-label="Select this record">';
-    const cls='card'+(img?' has-img':'')+(on?' sel':'');
+    /* the colour its value of the colour field has, if it has one */
+    const cv=plan?val(r,plan.k):undefined, tint=isMissing(cv)?null:colorOf(valKey(cv),plan);
+    const cls='card'+(img?' has-img':'')+(on?' sel':'')+(tint?' tint'+(isDarkColor(tint)?' dark':''):'');
+    const open='<div class="'+cls+'"'+(tint?' style="--tint:'+tint+'"':'')+'>';
     /* the picture shares the top line with the heading; everything below is full width */
-    return img ? '<div class="'+cls+'"><div class="cardhead">'+head+img+'</div>'+kv+lt+cf+nb+box+'</div>'
-               : '<div class="'+cls+'">'+head+kv+lt+cf+nb+box+'</div>';
+    return img ? open+'<div class="cardhead">'+head+img+'</div>'+kv+lt+cf+nb+box+'</div>'
+               : open+head+kv+lt+cf+nb+box+'</div>';
   }).join("");
   /* a textarea cannot size itself to its content, so every one of them is measured
      once here — and again on each keystroke */
@@ -1943,10 +2137,13 @@ function downloadNotesJSON(){
   const name=(state.fileName||"").replace(/[?#].*$/,"").replace(/^.*[\\/]/,"")
              || "records.json";
   saveBlob(notesJSONText(),"application/json;charset=utf-8",name);
+  const pending=notesPending();
   state.notesDirty=false;        // written out; the button goes back to being a toggle
   renderNoteBtn();
   const n=state.notes.size;
-  $("#copyStatus").textContent="Saved "+name+" with "+(n?n+(n===1?" note":" notes"):"the notes cleared");
+  /* the save key gets here with nothing written, too: then it is just the file */
+  $("#copyStatus").textContent="Saved "+name+
+    (n ? " with "+n+(n===1?" note":" notes") : pending ? " with the notes cleared" : "");
 }
 
 const NOTHING_OFF=new Set();
@@ -2232,6 +2429,16 @@ $("#cards").addEventListener("focusout",e=>{
    every link and control in between would take a turn. Escape steps out of either;
    the pointer reaches everything as usual, and with the notes hidden Tab is
    ordinary again. The guard dialog keeps its own tab order. */
+/* Ctrl/Cmd+S: the browser would offer to save this page, which is the viewer and
+   none of the data. What there is to save is the file — so write that out, notes
+   and all, exactly as the green button does. Nothing loaded, nothing to do; the key
+   is still taken, since the page itself is never what is wanted. */
+document.addEventListener("keydown",e=>{
+  /* by the key's position as well: on a non-Latin layout the letter is another one */
+  if(!(e.ctrlKey||e.metaKey) || e.altKey || !(e.key==="s"||e.key==="S"||e.code==="KeyS")) return;
+  e.preventDefault();
+  if(state.raw!==null && $("#guard").hidden) downloadNotesJSON();
+});
 document.addEventListener("keydown",e=>{
   if(!$("#guard").hidden) return;
   const a=document.activeElement, cl=a&&a.classList;
@@ -2373,6 +2580,20 @@ $("#titleField").addEventListener("change",e=>pickField("titleSel",e.target.valu
 $("#subField").addEventListener("change",e=>pickField("subSel",e.target.value));
 $("#imageField").addEventListener("change",e=>pickField("imageSel",e.target.value));
 $("#viewMode").addEventListener("change",e=>{ state.viewMode=e.target.value; renderCards(); syncURL(); });
+/* a different field has different values: the colours picked for the old one go */
+$("#colorField").addEventListener("change",e=>{
+  state.colorSel=e.target.value===""?null:e.target.value; state.colorOver.clear(); state.colorOpen=null;
+  renderColorPanel(); renderCards(); syncURL();
+});
+$("#colorVals").addEventListener("click",e=>{
+  const b=e.target.closest("button");
+  if(b && b.id==="colorReset"){ state.colorOver.clear(); state.colorOpen=null; renderColorPanel(); renderCards(); syncURL(); return; }
+  if(b && b.dataset.cpick!==undefined){ setColor(b.closest(".cpal").dataset.cval, b.dataset.cpick); return; }
+  const row=e.target.closest(".crow"); if(!row) return;      // anywhere on the row opens its palette
+  state.colorOpen = state.colorOpen===row.dataset.cval ? null : row.dataset.cval;
+  renderColorPanel();
+});
+$("#badges").addEventListener("change",e=>{ state.badges=e.target.value==="1"; renderMeta(); renderCards(); syncURL(); });
 $("#autoLink").addEventListener("change",e=>{ state.autoLink=e.target.value==="1"; renderMeta(); renderCards(); syncURL(); });
 $("#first").onclick=()=>{state.page=0;apply()};
 $("#prev").onclick=()=>{state.page--;apply()};
@@ -2397,6 +2618,38 @@ function showSide(on){
   $("#sideToggle").setAttribute("aria-expanded",on?"true":"false");
 }
 showSide(!NARROW.matches);
+/* Drag the panel's edge to set its width. Kept in localStorage, not the URL, for the
+   reason the fold is not there either: it is this screen's business. Double-click
+   gives the stylesheet's own width back. */
+const SIDE_KEY="jsonBrowser.sideWidth", SIDE_MIN=200;
+function setSideWidth(w){
+  const app=$(".app");
+  if(w===null){ app.style.removeProperty("--side-w"); return null; }
+  w=Math.round(Math.max(SIDE_MIN,Math.min(w,Math.max(SIDE_MIN,innerWidth*0.7))));
+  app.style.setProperty("--side-w",w+"px");
+  return w;
+}
+function keepSideWidth(w){ try{ if(w===null) localStorage.removeItem(SIDE_KEY); else localStorage.setItem(SIDE_KEY,String(w)); }catch(e){} }
+try{ const w=+localStorage.getItem(SIDE_KEY); if(w) setSideWidth(w); }catch(e){}
+(function(){
+  const g=$("#sideGrip"); let w=null;
+  g.addEventListener("pointerdown",e=>{
+    if(e.button) return;
+    e.preventDefault(); g.setPointerCapture(e.pointerId);
+    g.classList.add("drag"); document.body.classList.add("resizing");
+  });
+  g.addEventListener("pointermove",e=>{
+    if(!g.classList.contains("drag")) return;
+    w=setSideWidth(e.clientX-$(".app").getBoundingClientRect().left);
+  });
+  const done=()=>{
+    if(!g.classList.contains("drag")) return;
+    g.classList.remove("drag"); document.body.classList.remove("resizing");
+    if(w!==null) keepSideWidth(w); w=null;
+  };
+  g.addEventListener("pointerup",done); g.addEventListener("pointercancel",done);
+  g.addEventListener("dblclick",()=>{ setSideWidth(null); keepSideWidth(null); });
+})();
 NARROW.addEventListener("change",e=>showSide(!e.matches));
 $("#sideToggle").onclick=()=>showSide($(".app").classList.contains("sidehidden"));
 

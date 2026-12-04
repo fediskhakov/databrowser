@@ -82,6 +82,11 @@ is [filtered on the values inside it](#nested-fields), but is not a sort key.
   sets, then a collapsible panel per field), and **Display** options.
 - **Main area** — the collapsed *Metadata & dataset info* panel, then the records.
 
+**Panel width.** Drag the panel's right edge to make it wider or narrower (never
+below 200px, never past 70% of the window); double-click the edge for the default
+310px. The width is remembered in the browser's local storage, not in the URL — like
+the fold, it belongs to your screen rather than to the view you share.
+
 **Small screens.** ☰ folds the panel away entirely. Below 820px the layout stacks
 instead of squeezing: the panel becomes a scrollable band above the records and
 starts folded, so a phone shows data first and controls on demand. Crossing the
@@ -280,10 +285,72 @@ never disabled — "no filters — every record is shown" is a description too.
 | **Card title field** | Card heading; defaults to the first of `name, title, display_name, label, id, uid`, else the first scalar field |
 | **Card subtitle field** | Optional smaller heading; `(none)` by default |
 | **Card image field** | Which column supplies the [thumbnail](#images) |
+| **Card color field** | Colors each card by its value of this field — see [Card colors](#card-colors); `(none)` by default |
 | **View** | `cards` (grid) or `full-width records` (one per row) |
 | **Auto-link IDs** | Turns recognized [identifiers](#identifiers) into links |
+| **Value badges** | `auto` prints the values of [badge fields](#badges) as badges; `off` prints them as plain text |
 
 The title and subtitle fields are omitted from the card body to avoid repetition.
+
+### Card colors
+
+Pick a scalar field under **Card color field** and every card takes, as its
+background, the color of the value it holds there. The field's values are listed
+under the select — in the order its filter panel lists them, with their counts — each
+with a color swatch:
+
+- **Defaults.** The first eight values get a color each, in palette order. The
+  palette is not cycled: from the ninth on, a value has no color until you give
+  it one, so two values never share a color by accident. The panel lists the first
+  60 values.
+- **Click a row** to open the palette under it: eight very pale colors of different
+  hues — pale enough that the card's text reads on every one — and a struck-through
+  box for *none*. Pick one and the palette closes. **reset** returns every value to
+  its default. A fixed palette rather than a free color picker keeps the colors apart
+  from one another, and lets a link name one in a single character.
+  The eight are spaced evenly round the hue circle at two alternating lightnesses,
+  which is as far apart as colors this pale can be made; they are still close
+  relatives, so the value's own badge or row remains the thing to read.
+- **The color belongs to the value**, not to its position: defaults are assigned
+  from the whole dataset, so filtering, sorting and paging never repaint a card. A
+  record with no value in the field stays plain.
+- The field need not be switched on: cards can be colored by a field they do not
+  print. Choosing another field starts again from that field's defaults.
+- A card being [written on](#notes) shows the notes' green instead while it has the
+  cursor. Colors are a property of the page: the text and HTML copies do not carry
+  them.
+
+The choice travels in the link as `cf=<field>`, and `cc=` lists only the colors that
+differ from the defaults, as `<color>~<value>`: the color is its position in the
+palette as one digit (`0`–`7`), or `-` for a default taken away —
+`cf=city&cc=3~Oslo,-~Bergen`. Because the defaults are derived from the data rather
+than written down, such a link shows the same colors only against the same file; a
+color you picked yourself is always in the link. A hand-written link may also give
+any color as 3- or 6-digit hex (`fc0~Oslo`); a dark one turns the card's text light.
+
+### Badges
+
+Some fields sort their records into a few short labels — a status, a category, a
+yes/no, a handful of tags. Their values are printed as badges (rounded chips), the
+way the elements of an array already are. A field is a **badge field** when, over the
+whole dataset,
+
+- it has at most 12 distinct values,
+- every one of them is a single word of at most 24 characters,
+- they repeat — there are at most half as many distinct values as records that have
+  the field, so a column of names in a six-record file does not qualify — and
+- it is not an [identifier](#identifiers) or [image](#images) field.
+
+A scalar badge field keeps its row and label; only the value wears the badge. A
+**nested** field qualifies when it holds nothing but scalars (a list of tags, not a
+list of objects), and then moves out of its expander into an ordinary row of badges —
+a handful of one-word tags is not worth a click to see. Booleans keep their green/red
+inside the badge; a small set of numbers (a rating, a few years) counts as labels too.
+
+The fields detected are listed in the metadata panel as **badge fields**. **Value
+badges** = `off` returns all of them to plain text and expanders (`badges=0` in the
+link). Detection is a display rule only: filtering, sorting and the copies are
+unchanged.
 
 ---
 
@@ -615,6 +682,15 @@ screen, and **only where a note was actually written**. A record with no note ha
 `notes` field added; a note cleared on an [adopted column](#a-file-that-already-keeps-notes)
 takes the field away again. Downloading is what marks the notes saved.
 
+**Ctrl+S / Cmd+S does the same.** The browser's own *Save* would write out the viewer
+page, which holds none of the data; the key is taken instead and downloads the JSON
+file, notes and all, exactly as the green arrow does — from anywhere on the page, a
+note box included, and whether or not anything is unsaved (with no notes it is simply
+the file as loaded). The notes are the only thing the viewer changes in the data;
+filters, sorting and display settings live in the URL, not in the file. The browser's
+*File → Save Page As* menu item cannot be intercepted by a page and still saves the
+HTML.
+
 **Both record-copy buttons carry the notes too**, without being asked. Untick `notes`
 in the short-copy field row to keep them out of **S**; the **F** copy prints
 everything, notes included, with the line breaks preserved. Where a `notes` field of
@@ -651,6 +727,9 @@ Every filter, sort and display change is written back into the address bar via
 | `links` | `0` disables identifier auto-linking |
 | `t` / `st` | Card title / subtitle field |
 | `img` | Card image field; empty (`img=`) means explicitly none |
+| `cf` | [Card color](#card-colors) field |
+| `cc=<color>~<value>,…` | Colors that differ from the defaults: a palette position (`0`–`7`), `-` for none, or 3-/6-digit hex without `#` |
+| `badges` | `0` turns [value badges](#badges) off |
 | `page` | 1-based page number |
 | `f.<field>=a,b,c` | Selected values for `<field>` |
 | `p=<fields>` / `m=<fields>` | Fields whose "not missing" / "missing" box is set |
@@ -740,4 +819,7 @@ identifier, collapsed URL, thumbnail, long text, empty field, nested arrays),
 draws, so **all** has something to reach past),
 `nested-test.json` (filtering on nested fields: arrays of scalars and of objects, an
 object holding an array, a repeated value, the several ways of being empty, a field
-that is a scalar in one record and an array in the next).
+that is a scalar in one record and an array in the next),
+`color-test.json` (card colors and badges: a field to color by with one record
+missing it, scalar and nested badge fields and their near-misses — a two-word value,
+values that never repeat, an array of objects — and a second record array).

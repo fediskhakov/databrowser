@@ -10,14 +10,16 @@ file you point it at.
 - **[JSON browser](json/readme.md)** (`json/json-browser.html`) — point it at any
   JSON file and it discovers the record array and fields, then builds the interface
   around them: faceted filters that stay honest as you narrow, multi-level sorting,
-  global search, and combining whole sets of filters with OR. It reads the data's
+  global search, and combining whole sets of filters with OR; fields holding lists
+  or objects are filtered on the values inside them. It reads the data's
   shape too — identifiers (DOI, ORCID, OpenAlex, ROR, arXiv, RePEc, …) become links
   to their resolver, image URLs become thumbnails, long text becomes expandable
-  sections. Tick the records you want and copy them out — a short text version
+  sections, short categorical values become badges — and cards can be colored by
+  the value of any field. Tick the records you want and copy them out — a short text version
   carrying the fields you chose, or the full cards as HTML that pastes into an email
   looking like the page. Write a note against any record — copying the noted records out
   as text, or downloading the whole file back as JSON with the notes written into
-  it; a file that already keeps notes opens straight into editing them. Every view is a shareable URL, and it works on a phone.
+  it; a file that already keeps notes opens straight into editing them. Ctrl/Cmd+S saves that JSON file rather than the page. Every view is a shareable URL, and it works on a phone.
   The bundled [`serve-json.sh`](json/serve-json.sh) helper serves the viewer with
   any JSON file (located anywhere on disk) and opens it in one command; you can also
   open the HTML directly via `file://`. See the

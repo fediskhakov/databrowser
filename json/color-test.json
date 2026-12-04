@@ -1,0 +1,222 @@
+{
+ "description": "Fixture for card colors and value badges. city (three values, one record without) is the field to color by; status, tenured and city are scalar badge fields; tags is a nested one, an array of one-word labels from a set of four; dept has a two-word value and rank and name do not repeat, so none of those is a badge; works holds objects and stays an expander. archive is a second record array, for the colors being dropped when the array changes.",
+ "people": [
+  {
+   "name": "Ann",
+   "rank": 1,
+   "city": "Oslo",
+   "status": "retired",
+   "tenured": true,
+   "dept": "Economics",
+   "tags": [
+    "io",
+    "labor"
+   ],
+   "works": [
+    {
+     "title": "Paper 1",
+     "year": 2010
+    }
+   ]
+  },
+  {
+   "name": "Bob",
+   "rank": 2,
+   "city": "Oslo",
+   "status": "active",
+   "tenured": false,
+   "dept": "Political Science",
+   "tags": [
+    "macro"
+   ],
+   "works": [
+    {
+     "title": "Paper 2",
+     "year": 2011
+    }
+   ]
+  },
+  {
+   "name": "Cy",
+   "rank": 3,
+   "city": "Oslo",
+   "status": "active",
+   "tenured": true,
+   "dept": "Economics",
+   "tags": [
+    "io"
+   ],
+   "works": [
+    {
+     "title": "Paper 3",
+     "year": 2012
+    }
+   ]
+  },
+  {
+   "name": "Dan",
+   "rank": 4,
+   "city": "Oslo",
+   "status": "retired",
+   "tenured": false,
+   "dept": "Statistics",
+   "tags": [
+    "metrics",
+    "macro"
+   ],
+   "works": [
+    {
+     "title": "Paper 4",
+     "year": 2013
+    }
+   ]
+  },
+  {
+   "name": "Eve",
+   "rank": 5,
+   "city": "Oslo",
+   "status": "active",
+   "tenured": true,
+   "dept": "Political Science",
+   "tags": [
+    "labor"
+   ],
+   "works": [
+    {
+     "title": "Paper 5",
+     "year": 2014
+    }
+   ]
+  },
+  {
+   "name": "Fay",
+   "rank": 6,
+   "city": "Bergen",
+   "status": "active",
+   "tenured": false,
+   "dept": "Economics",
+   "tags": [
+    "io",
+    "metrics"
+   ],
+   "works": [
+    {
+     "title": "Paper 6",
+     "year": 2015
+    }
+   ]
+  },
+  {
+   "name": "Gus",
+   "rank": 7,
+   "city": "Bergen",
+   "status": "retired",
+   "tenured": true,
+   "dept": "Statistics",
+   "tags": [
+    "macro"
+   ],
+   "works": [
+    {
+     "title": "Paper 7",
+     "year": 2016
+    }
+   ]
+  },
+  {
+   "name": "Hal",
+   "rank": 8,
+   "city": "Bergen",
+   "status": "active",
+   "tenured": false,
+   "dept": "Economics",
+   "tags": [
+    "labor",
+    "io"
+   ],
+   "works": [
+    {
+     "title": "Paper 8",
+     "year": 2017
+    }
+   ]
+  },
+  {
+   "name": "Ida",
+   "rank": 9,
+   "city": "Bergen",
+   "status": "active",
+   "tenured": true,
+   "dept": "Political Science",
+   "tags": [
+    "metrics"
+   ],
+   "works": [
+    {
+     "title": "Paper 9",
+     "year": 2018
+    }
+   ]
+  },
+  {
+   "name": "Jon",
+   "rank": 10,
+   "city": "Paris",
+   "status": "retired",
+   "tenured": false,
+   "dept": "Economics",
+   "tags": [
+    "macro",
+    "labor"
+   ],
+   "works": [
+    {
+     "title": "Paper 10",
+     "year": 2019
+    }
+   ]
+  },
+  {
+   "name": "Kim",
+   "rank": 11,
+   "city": "Paris",
+   "status": "active",
+   "tenured": true,
+   "dept": "Statistics",
+   "tags": [
+    "io"
+   ],
+   "works": [
+    {
+     "title": "Paper 11",
+     "year": 2020
+    }
+   ]
+  },
+  {
+   "name": "Lea",
+   "rank": 12,
+   "city": null,
+   "status": "active",
+   "tenured": false,
+   "dept": "Economics",
+   "tags": [],
+   "works": [
+    {
+     "title": "Paper 12",
+     "year": 2021
+    }
+   ]
+  }
+ ],
+ "archive": [
+  {
+   "name": "Old One",
+   "city": "Rome"
+  },
+  {
+   "name": "Old Two",
+   "city": "Rome"
+  }
+ ]
+}
