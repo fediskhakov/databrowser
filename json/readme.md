@@ -65,7 +65,8 @@ with **Main record array** in the metadata panel.
 
 A field is **scalar** if its value is never an object or array *in any record*.
 Scalar fields get filters, sorting and key/value rows. A field that is sometimes an
-object or array is **nested**, and appears as a collapsible expander instead.
+object or array is **nested**: it appears on the card as a collapsible expander, and
+is [filtered on the values inside it](#nested-fields), but is not a sort key.
 
 ---
 
@@ -78,7 +79,7 @@ object or array is **nested**, and appears as a collapsible expander instead.
   [notes](#notes) buttons at the far right.
 - **Left panel** — **Sort**, **Filters** (its buttons — including **⧉**, which
   [copies the filters in words](#copying-the-filters-in-words) — any saved filter
-  sets, then a collapsible panel per scalar field), and **Display** options.
+  sets, then a collapsible panel per field), and **Display** options.
 - **Main area** — the collapsed *Metadata & dataset info* panel, then the records.
 
 **Small screens.** ☰ folds the panel away entirely. Below 820px the layout stacks
@@ -92,7 +93,7 @@ width.
 
 ## Sorting
 
-The **Sort** dropdown orders records by any switched-on field. Every field is listed
+The **Sort** dropdown orders records by any switched-on scalar field. Every field is listed
 twice — `world_rank ▴` ascending, `world_rank ▾` descending. `(file order)` is the
 default.
 
@@ -132,7 +133,8 @@ suspends that level and promotes the ones below it.
 
 ## Filtering
 
-Each switched-on scalar field gets a collapsible panel:
+Each switched-on field gets a collapsible panel — the scalar fields first, then the
+[nested](#nested-fields) ones:
 
 - **not missing** / **missing** checkboxes with counts (missing means `null`,
   `undefined` or empty string);
@@ -152,6 +154,32 @@ Each switched-on scalar field gets a collapsible panel:
 
 Within a field values are **OR**-ed; across fields, **AND**-ed. **Reset filters**
 clears everything, saved sets and search included.
+
+### Nested fields
+
+A field holding arrays or objects gets the same panel as a scalar one, marked `[ ]`
+after its name, and everything above applies to it unchanged — counts, numeric
+ordering, type-ahead, **all** / **none**, OR sets, the URL, suspension when the field
+is switched off. What differs is only that a record has several values rather than
+one:
+
+- **The values are the field's scalar leaves.** Every element of an array and every
+  value of an object, however deep, with the keys dropped: `["math", "econ"]` offers
+  `math` and `econ`; `[{"title": "Note G", "year": 1843}]` offers `Note G` and `1843`;
+  `{"dept": "Economics", "groups": ["IO"]}` offers `Economics` and `IO`. A record
+  where the field happens to hold a bare scalar contributes that scalar.
+- **A record is shown if at least one of its values is checked.** Checking `math`
+  shows every record with `math` among its tags, whatever else is there. Checking
+  two values is still OR: a record needs either, not both.
+- **A value counts once per record.** A tag repeated inside one record is one record
+  in the count, so the counts remain counts of records. They no longer add up to the
+  number of records, since one record sits under each of its values.
+- **Missing means no values at all**: `null`, an absent key, `[]`, `{}`, or a
+  container holding nothing but `null` and empty strings.
+
+Because the keys are dropped, an array of objects pools all its properties into one
+list — titles next to years next to venues. The type-ahead finds a value in it
+quickly; there is no way to filter on one property of the objects alone.
 
 ### Search
 
@@ -189,6 +217,8 @@ As soon as anything is filtered, every *other* field's panel shows only the valu
 and counts — still reachable. Values that can no longer occur drop out; a value you
 have already checked stays visible (with count 0) so you can uncheck it. The field
 you are actively filtering keeps all of *its* options, so you can always broaden it.
+A [nested field](#nested-fields) follows the same rule, a record counting toward each
+of the values it holds.
 
 ### Combining sets of filters with OR
 
@@ -659,7 +689,8 @@ hand them to the browser.
 ## Notes & limits
 
 - Built for "browse and slice", and comfortable well past the tens of thousands.
-  Filtering and faceting are roughly `O(records × active filters)` per change, and
+  Filtering and faceting are roughly `O(records × active filters)` per change (plus
+  the values held in nested fields — see below), and
   the search box waits for a pause in typing on large datasets. Work is only redone
   when its inputs change: paging, and any other change that alters neither what
   matches nor the order, reuse what is already computed. Measured on 100,000 records
@@ -667,7 +698,14 @@ hand them to the browser.
   ~150–180 ms. A million records is another matter — sorting one is seconds.
 - The per-field value list shows at most 1000 entries — narrow with the type-ahead.
   Only the drawing is capped: **all** / **none** still take the whole list.
-- A "scalar" field must be scalar in **every** record, or it is treated as nested.
+- A "scalar" field must be scalar in **every** record, or it is treated as nested:
+  filterable on its values, but not sortable and not offered as a title or subtitle.
+- A nested field's values are walked once per record, at load, and kept. Counting
+  them is still work per change, growing with the number of distinct values a record
+  holds rather than with the number of records alone. Measured with one nested field
+  of 4-property objects: 5,000 records × 100 objects each loads in ~140 ms and a
+  filter change takes 5–25 ms; 100,000 records × 5 objects, ~270 ms and 20–70 ms.
+  Switching a heavy nested field off stops its values being counted at all.
 - Identifier, image and long-text detection are heuristics keyed on value shape and
   English-language field names; each has an escape hatch (a `LINKERS` row, the image
   picker, the field switches).
@@ -699,4 +737,7 @@ field name, an empty field name, mixed arrays),
 `copy-test.json` (everything the two copy buttons have to render: subtitle,
 identifier, collapsed URL, thumbnail, long text, empty field, nested arrays),
 `many-test.json` (1100 distinct values in one field — one more than a filter panel
-draws, so **all** has something to reach past).
+draws, so **all** has something to reach past),
+`nested-test.json` (filtering on nested fields: arrays of scalars and of objects, an
+object holding an array, a repeated value, the several ways of being empty, a field
+that is a scalar in one record and an array in the next).

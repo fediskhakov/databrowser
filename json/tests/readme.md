@@ -50,10 +50,12 @@ specificity, event delegation, layout at a given viewport.
 | `test-numfacet` | page | numeric facet ordering as it reaches the screen, including under a live filter |
 | `test-select` | page | the select boxes and the two copy buttons: where the box lands, double-click and the **page** box both taking the page, Tab walking the checkboxes with Space to tick and Escape to leave, the bar appearing, selection surviving filter/sort/page, copies following the page's sort even for records the filters hide, both copy formats, the short-copy field row (heading included) round-tripping through `h2`, the **⧉** mirror button taking the page's field switches and leaving a re-enabled field out of the copy, and the `execCommand` fallback — reached by deleting `window.ClipboardItem`, since headless Chrome on `127.0.0.1` would otherwise always take the async path |
 | `test-describe` | page | the filter pane's **⧉** button: the description's three shapes (nothing set, panels only, saved OR sets), that a suspended filter is never described, and that the clipboard gets exactly what was described |
+| `test-nested` | page | filtering on nested fields — `nested-test.json`: a panel per nested field after the scalar ones, the values being the scalar leaves of arrays and objects however deep, a value repeated in one record counted once, `[]`, `{}`, `[null, ""]` and an absent key all missing, any one value being enough to match, AND with a scalar filter and the honest counts on both sides, numbers in an array listed as a scale, a field that is a scalar in one record and an array in another, the filter round-tripping through the URL, suspension when the field is switched off, and a saved OR set |
 
 Fixtures live one level up beside the viewer, so the same server serves both:
 `link-test.json`, `image-test.json`, `sort-test.json`, `text-test.json`,
-`messy-test.json`, `copy-test.json`, `many-test.json`, `notes-test.json`, and the
+`messy-test.json`, `copy-test.json`, `many-test.json`, `notes-test.json`,
+`nested-test.json`, and the
 real `econ_departments.json`.
 
 ## Two traps worth knowing

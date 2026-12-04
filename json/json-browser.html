@@ -184,6 +184,8 @@
   .ffield>summary{cursor:pointer;padding:7px 9px;font-weight:600;display:flex;justify-content:space-between;gap:6px;align-items:center}
   .ffield>summary .n{color:var(--muted);font-weight:500;font-size:12px}
   .ffield[data-active="1"]>summary{background:var(--accent-soft)}
+  /* a nested field's panel: the same panel, marked as holding several values a record */
+  .ffield.nested>summary>span:first-child::after{content:" [ ]";color:var(--muted);font-weight:500;font-size:12px}
   .fbody{padding:6px 9px;border-top:1px solid var(--line)}
   .fbody .row1{display:flex;gap:6px;margin-bottom:6px}
   .miss-row{display:flex;gap:12px;padding:2px 2px 6px;border-bottom:1px dashed var(--line);margin-bottom:5px}
@@ -525,10 +527,44 @@ const own = Object.prototype.hasOwnProperty;
 const has = (r,k) => isRec(r) && own.call(r,k);
 const val = (r,k) => has(r,k) ? r[k] : undefined;
 const valKey = v => (v===null||v===undefined) ? NULLKEY : String(v);
+/* ---------- the values of a nested field ----------
+   A field holding an array or an object is filtered on its scalar leaves: every
+   element of the array, every value of the object, however deep, with the keys
+   dropped and null and "" skipped — the same things isMissing() calls missing. Each
+   distinct value counts ONCE per record, so a facet count stays a count of records
+   and a tag repeated inside one record is not two records.
+   Cached on the array or object itself: the walk is then paid once per record
+   rather than once per apply(), and the cache lets go with the data. */
+const leafCache = new WeakMap();
+function leaves(v){
+  let out=leafCache.get(v);
+  if(!out){ const set=new Set(); collectLeaves(v,set); out=[...set]; leafCache.set(v,out); }
+  return out;
+}
+function collectLeaves(v,set){
+  if(isMissing(v)) return;
+  if(typeof v!=="object"){ set.add(String(v)); return; }
+  if(Array.isArray(v)){ for(const x of v) collectLeaves(x,set); return; }
+  for(const k in v) if(own.call(v,k)) collectLeaves(v[k],set);
+}
+const isNested = v => v!==null && typeof v==="object";
+/* Count one record's value(s) of a field into m; false when it has none. The one
+   place that says what a record contributes to a facet, scalar or nested. */
+function tally(v,m){
+  if(isNested(v)){
+    const vs=leaves(v);
+    for(const kk of vs) m.set(kk,(m.get(kk)||0)+1);
+    return vs.length>0;
+  }
+  if(isMissing(v)) return false;
+  const kk=valKey(v); m.set(kk,(m.get(kk)||0)+1);
+  return true;
+}
 
 const state = {
   raw:null, recordKey:null, records:[], meta:{}, fileName:"",
   fields:[], scalarFields:[], complexFields:[],
+  filterFields:[],       // every field with a filter panel: the scalar ones, then the nested
   values:{}, missCount:{}, presCount:{},
   facetVal:{}, facetMiss:{}, facetPres:{},   // live, recomputed each apply()
   filters:{},            // field -> {vals:Set, missing:bool, present:bool}   (the live set)
@@ -811,13 +847,12 @@ function analyze(){
      key — assigning a number to it is a silent no-op, and its count would print
      as "[object Object]" */
   state.values=bare(); state.filters=bare(); state.missCount=bare(); state.presCount=bare();
-  for(const k of state.scalarFields){ state.values[k]=new Map(); state.filters[k]={vals:new Set(),missing:false,present:false}; state.missCount[k]=0; state.presCount[k]=0; }
-  const total=state.records.length;
+  /* nested fields are filtered too, on their leaves — see leaves() */
+  state.filterFields=state.scalarFields.concat(state.complexFields);
+  for(const k of state.filterFields){ state.values[k]=new Map(); state.filters[k]={vals:new Set(),missing:false,present:false}; state.missCount[k]=0; state.presCount[k]=0; }
   for(const r of state.records){
-    for(const k of state.scalarFields){
-      const v = val(r,k);
-      if(isMissing(v)){ state.missCount[k]++; }
-      else { state.presCount[k]++; const m=state.values[k]; const kk=valKey(v); m.set(kk,(m.get(kk)||0)+1); }
+    for(const k of state.filterFields){
+      if(tally(val(r,k),state.values[k])) state.presCount[k]++; else state.missCount[k]++;
     }
   }
   buildLinkPlan();          // reuse the distinct-value maps to decide per-field linking
@@ -864,7 +899,8 @@ function setRecordSource(key, keepSearch){
 function renderMeta(){
   const rows=[];
   rows.push(metaRow("records", state.records.length));
-  rows.push(metaRow("fields", state.fields.length+"  ("+state.scalarFields.length+" filterable / one-to-one)"+
+  rows.push(metaRow("fields", state.fields.length+"  ("+state.scalarFields.length+" one-to-one"+
+    (state.complexFields.length?", "+state.complexFields.length+" nested":"")+" — all filterable)"+
     '<span id="hidNote" class="muted">'+hiddenNote()+'</span>', true));
   rows.push(toggleRow("one-to-one fields", state.scalarFields, "scalar"));
   if(state.complexFields.length) rows.push(toggleRow("nested fields", state.complexFields, "complex"));
@@ -956,9 +992,11 @@ function shortRow(){
 
 /* ---------- filters ---------- */
 function renderFilters(){
-  $("#filters").innerHTML = state.scalarFields.map(k=>
-    '<details class="ffield" data-field="'+esc(k)+'">'+
-      '<summary><span>'+esc(k)+'</span><span class="n">'+state.values[k].size+'</span></summary>'+
+  const nested=new Set(state.complexFields);
+  $("#filters").innerHTML = state.filterFields.map(k=>
+    '<details class="ffield'+(nested.has(k)?" nested":"")+'" data-field="'+esc(k)+'">'+
+      '<summary'+(nested.has(k)?' title="nested field: a record matches when any one of its values does"':'')+
+      '><span>'+esc(k)+'</span><span class="n">'+state.values[k].size+'</span></summary>'+
       '<div class="fbody" data-rendered="0"></div>'+
     '</details>').join("");
   syncFieldUI();
@@ -974,7 +1012,7 @@ function syncFieldUI(){
     det.style.display=off?"none":"";
     if(!off) shown++;
   });
-  const tot=state.scalarFields.length;
+  const tot=state.filterFields.length;
   $("#filterHint").textContent="("+(shown<tot?shown+" of "+tot:tot)+" fields)";
   state.sortSig=null;            // the field list changed, so rebuild the sort selects
   renderSortSelects(activeSorts());
@@ -1165,7 +1203,15 @@ function clearLiveFilters(){
 /* ---------- filtering + paging ---------- */
 function fieldActive(f){ return !!(f && (f.vals.size||f.missing||f.present)); }
 function fieldOK(r,k,f){                      // does r satisfy field k's filter?
-  const v=val(r,k), miss=isMissing(v);
+  const v=val(r,k);
+  if(isNested(v)){                            // any one of its values is enough
+    const vs=leaves(v);
+    if(!vs.length) return f.missing;
+    if(f.present) return true;
+    if(f.vals.size) for(const x of vs) if(f.vals.has(x)) return true;
+    return false;
+  }
+  const miss=isMissing(v);
   if(f.present&&!miss) return true;
   if(f.missing&&miss) return true;
   if(f.vals.size&&!miss&&f.vals.has(valKey(v))) return true;
@@ -1231,7 +1277,7 @@ function makeClause(spec){
 function liveClause(){                         // the panels, as a clause spec; null if nothing set
   const spec={f:bare(),p:[],m:[]};             // .f is keyed by field name — see makeClause
   let any=false;
-  for(const k of state.scalarFields){
+  for(const k of state.filterFields){
     const f=state.filters[k]; if(!f||state.hidden.has(k)) continue;
     if(f.vals.size){ spec.f[k]=[...f.vals]; any=true; }
     if(f.present){ spec.p.push(k); any=true; }
@@ -1244,7 +1290,7 @@ const clauseOK = (r,c) => c.terms.every(([k,f])=>fieldOK(r,k,f));
 /* live terms are gathered once per apply(), not per record */
 function liveTerms(){
   const out=[];
-  for(const k of state.scalarFields){
+  for(const k of state.filterFields){
     if(state.hidden.has(k)) continue;          // switched off -> its filter is suspended
     const f=state.filters[k];
     if(fieldActive(f)) out.push([k,f]);
@@ -1257,7 +1303,7 @@ function liveTerms(){
    fails AT MOST field k itself — so it fails 0 active filters (counts toward all
    fields) or exactly k (counts toward k only). O(records × active filters). */
 function computeFacets(searched){
-  const SF=state.scalarFields.filter(k=>!state.hidden.has(k));   // no panel, no facet to feed
+  const SF=state.filterFields.filter(k=>!state.hidden.has(k));   // no panel, no facet to feed
   const fv=bare(), fm=bare(), fp=bare();
   for(const k of SF){ fv[k]=new Map(); fm[k]=0; fp[k]=0; }
   const active=SF.filter(k=>fieldActive(state.filters[k]));
@@ -1269,9 +1315,7 @@ function computeFacets(searched){
     if(cnt>=2) continue;
     const targets = cnt===1 ? [failed] : SF;
     for(const k of targets){
-      const v=val(r,k);
-      if(isMissing(v)) fm[k]++;
-      else { fp[k]++; const kk=valKey(v); fv[k].set(kk,(fv[k].get(kk)||0)+1); }
+      if(tally(val(r,k),fv[k])) fp[k]++; else fm[k]++;
     }
   }
   state.facetVal=fv; state.facetMiss=fm; state.facetPres=fp;
@@ -1301,7 +1345,9 @@ const isNumVal = v => NUM_VAL.test(String(v).trim());
 function measureFields(){
   state.fieldLen=bare(); state.fieldNum=bare();
   const CAP=500;
-  for(const k of state.scalarFields){
+  /* every field with a value map, the nested ones included: a list of years is as
+     much a scale as a column of them */
+  for(const k in state.values){
     const rows=[]; let n=0, seen=0, num=0;
     for(const [v,c] of state.values[k]){
       rows.push([displayLen(v,k),c]); n+=c;
@@ -1502,7 +1548,7 @@ function syncURL(){
     }
     list("p"+n, present); list("m"+n, missing);    // the flags name their fields, so no =1 needed
   };
-  clause("", state.scalarFields.filter(k=>state.filters[k]).map(k=>[k,state.filters[k]]));
+  clause("", state.filterFields.filter(k=>state.filters[k]).map(k=>[k,state.filters[k]]));
   state.clauses.forEach((c,i)=>clause(i+1, c.terms));
   list("h", state.fields.filter(k=>state.hidden.has(k)));      // switched-off fields
   list("h2", state.fields.filter(k=>state.shortOff.has(k)));   // and those the short copy leaves out

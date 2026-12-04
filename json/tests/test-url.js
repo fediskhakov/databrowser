@@ -17,6 +17,8 @@ const sandbox = {
     raw: {departments: []}, recordKey: "departments", fileName: "d.json",
     fields: ["repec_id","world_rank","university","country_code","category","refs"],
     scalarFields: ["repec_id","world_rank","university","country_code","category"],
+    /* what syncURL walks: every field with a filter panel, the nested one included */
+    filterFields: ["repec_id","world_rank","university","country_code","category","refs"],
     filters: {}, clauses: [], hidden: new Set(), shortOff: new Set(),
     search: "", searchMode: "plain", pageSize: 100, page: 0, sorts: [],
     viewMode: "cards", titleSel: null, subSel: null, imageSel: null, autoLink: true, restoring: false
@@ -26,7 +28,7 @@ const sandbox = {
 };
 const st = sandbox.state;
 function reset(){
-  for(const k of st.scalarFields) st.filters[k] = {vals: new Set(), missing: false, present: false};
+  for(const k of st.filterFields) st.filters[k] = {vals: new Set(), missing: false, present: false};
   st.clauses = []; st.hidden.clear(); st.shortOff.clear(); st.sorts = []; st.search = ""; st.page = 0;
   st.searchMode = "plain"; st.titleSel = null; st.subSel = null; st.imageSel = null;
 }
@@ -139,7 +141,7 @@ ok(oldLink.one("sort") === "x" && oldLink.one("desc") === "1", "and so is the ol
 
 console.log("\n== a field literally named \"\" ==");
 reset();
-st.scalarFields.push(""); st.fields.push("");
+st.scalarFields.push(""); st.filterFields.push(""); st.fields.push("");
 st.filters[""] = {vals: new Set(["x"]), missing: false, present: false};
 const empty = q();
 ok(empty.includes("f.=x"), "its filter is written\n         got " + empty);

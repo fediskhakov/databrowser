@@ -1,0 +1,18 @@
+{
+  "description": "Fixture for filtering on nested fields. tags is an array of scalars, with a value repeated inside one record (Ann), an empty array (Dan), an array holding only null and \"\" (Eve) and a record without the field (Fay). years is an array of numbers, to be listed as a scale. works is an array of objects and affil an object with a nested array: their leaves are the values. mixed is a bare scalar in one record and an array in the others, so it is nested.",
+  "people": [
+    {"name": "Ann", "city": "Oslo",   "tags": ["math", "math", "econ"], "years": [2019, 2020],
+     "works": [{"title": "Alpha", "year": 2019}, {"title": "Beta", "venue": {"name": "JPE"}}],
+     "affil": {"dept": "Economics", "groups": ["IO", "Labor"]}, "mixed": "solo"},
+    {"name": "Bob", "city": "Oslo",   "tags": ["econ"], "years": [2020],
+     "works": [{"title": "Gamma", "year": 2020}],
+     "affil": {"dept": "Economics", "groups": ["IO"]}, "mixed": ["solo", "duo"]},
+    {"name": "Cy",  "city": "Bergen", "tags": ["math", "stats"], "years": [2021, 2019, 2100],
+     "works": [], "affil": {"dept": "Statistics", "groups": []}, "mixed": ["duo"]},
+    {"name": "Dan", "city": "Bergen", "tags": [], "years": [],
+     "works": [{"title": "Delta"}], "affil": {}, "mixed": []},
+    {"name": "Eve", "city": "Oslo",   "tags": [null, ""], "years": null,
+     "works": null, "affil": null, "mixed": null},
+    {"name": "Fay", "city": "Bergen"}
+  ]
+}
