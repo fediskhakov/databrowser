@@ -2,7 +2,7 @@
 # serve-json.sh — serve json-browser.html with a given JSON file via a local
 # Python HTTP server and open it in the browser.
 #
-#   Usage: ./serve-json.sh <data.json> [port] [key=value ...]
+#   Usage: ./serve-json.sh <data.json> [port] [key=value ...] ['?query'|'URL']
 #
 # A bare-integer extra argument sets the port (default 8753); every other extra
 # argument is appended to the page URL as a query parameter, so you can open the
@@ -12,6 +12,13 @@
 #
 # opens  ...?file=data.json&q=harvard&ps=all&f.status=verified&f.status=student
 # (see the readme's "Shareable URLs" table for the recognized parameters).
+#
+# A view you already have in the browser can be passed whole: quote the address,
+# or just its query string from the "?" on, and its parameters are applied as they
+# are (its file= is ignored — the file is the one named on the command line):
+#
+#   ./serve-json.sh data.json '?file=old.json&sd=rank&f.country=United+Kingdom'
+#   ./serve-json.sh data.json 'http://127.0.0.1:8753/json-browser.html?cf=tier&sc=score'
 #
 # The JSON may live anywhere on disk: the script serves an isolated temp
 # directory containing symlinks to the viewer and the JSON, so http.server can
@@ -123,6 +130,13 @@ QS=$("$PY" -c '
 import urllib.parse, sys
 pairs = [("file", sys.argv[1])]
 for a in sys.argv[2:]:
+    if a.startswith(("?", "http://", "https://")):
+        # a query string as the address bar has it: already encoded, so decode it
+        # here rather than encode it twice; its own file= gives way to <data.json>
+        qs = a.split("?", 1)[1] if "?" in a else ""
+        qs = qs.split("#", 1)[0]
+        pairs += [(k, v) for k, v in urllib.parse.parse_qsl(qs, keep_blank_values=True) if k != "file"]
+        continue
     k, _, v = a.partition("=")
     pairs.append((k, v))
 print(urllib.parse.urlencode(pairs))

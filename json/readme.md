@@ -28,6 +28,7 @@ cd json
 ./serve-json.sh path/to/data.json                   # default port 8753
 ./serve-json.sh path/to/data.json 9000              # custom port (a bare integer)
 ./serve-json.sh path/to/data.json q=harvard ps=all  # open with a preset view
+./serve-json.sh path/to/data.json '?sd=rank&cf=tier' # a view copied from the address bar
 ```
 
 `serve-json.sh` symlinks the viewer and your JSON (from anywhere on disk) into a
@@ -35,6 +36,10 @@ temp directory, serves it on `127.0.0.1`, opens the browser at the right `?file=
 URL, and tears it down on Ctrl-C. If the port is already in use it says so and
 offers the next one up. Extra arguments become query parameters, so you
 can launch straight into a preset view — see [Shareable URLs](#shareable-urls).
+Each `key=value` argument is one parameter, encoded for you. To reuse a view you
+already have open, pass its address instead — the whole URL, or its query string
+from the `?` on, in quotes: its parameters are applied as they stand, and its
+`file=` is ignored in favor of the file named on the command line.
 
 To serve it yourself, run any static server from the directory holding
 `json-browser.html`. A server is needed for `?file=` and shareable links because
