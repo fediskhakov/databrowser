@@ -1117,7 +1117,23 @@ function commitEdit(k,old,next){
   const plan=state.colorCache;
   if(plan&&plan.k===k) for(const e of plan.order){ if(e[0]===valKey(old)) e[1]=Math.max(0,e[1]-1); if(e[0]===valKey(next)) e[1]++; }
   state.edits++; state.dataRev++;              // the data changed: nothing apply() cached still holds
+  /* apply() redraws the cards, and a redrawn expander is a closed one. An edit is
+     not a reason for the page to move, so the open ones are noted by record — the
+     index may shift if the edited field is a sort key — and opened again, their
+     bodies filled here rather than a frame later by the toggle event. */
+  const open=[...$("#cards").querySelectorAll("details.cf[open]")].map(d=>[state.pageItems[+d.dataset.idx], d.dataset.field]);
+  const sx=window.scrollX, sy=window.scrollY;
   renderNoteBtn(); renderColorPanel(); apply();
+  if(open.length){
+    for(const d of $("#cards").querySelectorAll("details.cf")){
+      const r=state.pageItems[+d.dataset.idx], k=d.dataset.field;
+      if(!open.some(o=>o[0]===r&&o[1]===k)) continue;
+      const body=d.querySelector(".cf-body");
+      if(body && body.dataset.rendered!=="1"){ body.dataset.rendered="1"; const v=val(r,k); body.innerHTML=renderValue(v===undefined?null:v, k); }
+      d.open=true;
+    }
+  }
+  if(window.scrollX!==sx || window.scrollY!==sy) window.scrollTo(sx,sy);
 }
 /* Cmd/Ctrl-click on a stop of a dot scale: the record takes that stop's value. On
    the stop it already ends at, it steps one back instead — the way down to 0 on a

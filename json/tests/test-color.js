@@ -219,6 +219,20 @@ const ok=(c,m)=>{ if(c) pass++; else { fail++; console.log("  FAIL "+m); } };
   ok(await valOf("Ann","rank")===0 && same(await scale("Ann"), {stops:12, on:0, left:true, n:"0"}), "which is the way down to nothing filled");
   await stop("Ann",1,{metaKey:true});
   ok(await valOf("Ann","rank")===1, "and back");
+  /* an edit redraws the cards; the expanders a reader had open must come back open */
+  await ev(`[...document.querySelectorAll('#cards details.cf')].filter(d=>d.dataset.field==="works").slice(0,2).forEach(d=>{ d.open=true; })`); await sleep(250);
+  const layout = () => evj(`({open:[...document.querySelectorAll('#cards details.cf')].map(d=>d.open && d.querySelector('.cf-body').children.length>0),
+      h:[...document.querySelectorAll('#cards .card')].map(c=>Math.round(c.getBoundingClientRect().height)), y:window.scrollY})`);
+  const laid = await layout();
+  ok(laid.open.filter(Boolean).length===2, "two expanders open, their bodies drawn");
+  await stop("Ann",2,{metaKey:true});
+  ok(await valOf("Ann","rank")===2 && same(await layout(), laid), "a Cmd-click on a stop leaves the open expanders open and every card its height");
+  await stop("Ann",2,{metaKey:true});
+  await cyc("status",{metaKey:true});
+  ok(same(await layout(), laid), "and so does one on a badge");
+  await ev(`(()=>{ const r=state.records.find(r=>r.name==="Ann"); r.status="retired"; state.dataRev++; apply(); })()`); await sleep(250);
+  ok(await valOf("Ann","rank")===1 && await valOf("Ann","status")==="retired" && !(await layout()).open.some(Boolean),
+     "the fixture's values are back, and an ordinary redraw closes them as before");
   await ev(`document.querySelector('.ffield[data-field="rank"]').open=true`); await sleep(200);
   /* one at a time, found afresh: each click repaints the list the next box is in */
   const tickRank = async v => { await ev(`[...document.querySelectorAll('.ffield[data-field="rank"] .vals input')].find(c=>c.dataset.val===${JSON.stringify(v)}).click()`); await sleep(250); };
